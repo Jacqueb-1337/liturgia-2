@@ -16,6 +16,24 @@ const operatorNotifications = createOperatorNotifications({
   doc: document,
   storage: window.localStorage,
   onAction: async (action, notification) => {
+    if (action === 'license-buy') {
+      await shell.openExternal(LICENSE_SERVER + '/account.php');
+      return;
+    }
+    if (action === 'license-account') {
+      const reminderKey = licenseReminders.getKey();
+      try {
+        const token = await getSavedToken();
+        if (token) {
+          const result = await requestLicensePortal(token);
+          if (typeof result.linked === 'boolean') licenseReminders.setLink(result.linked, reminderKey);
+          if (result.url) { await shell.openExternal(result.url); return; }
+        }
+      } catch (_) { console.warn('Could not open subscription portal'); }
+      await shell.openExternal(LICENSE_SERVER + '/account.php');
+      return;
+    }
+
     if (action === 'save-report') {
       await ipcRenderer.invoke('trigger-save-report');
       return;
@@ -35,6 +53,36 @@ const operatorNotifications = createOperatorNotifications({
   }
 });
 window.liturgiaNotifications = operatorNotifications;
+const licenseReminders = require('./lib/licenseReminders').createLicenseReminders({ storage: window.localStorage, notifications: operatorNotifications });
+async function requestLicensePortal(token) {
+  const res = await fetch(LICENSE_SERVER + '/create-portal-session.php', {
+    method: 'POST',
+    headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token }),
+    signal: AbortSignal.timeout(8000)
+  });
+  const result = await res.json().catch(() => null);
+  if (res.status === 400 && result?.error === 'No customer id') return {linked:false};
+  if (res.ok && result?.url) {
+    const url = new URL(result.url);
+    if (url.protocol === 'https:' && url.hostname === 'billing.stripe.com') return {linked:true,url:url.href};
+  }
+  return {};
+}
+async function updateLicenseReminder(status) {
+  licenseReminders.update(status);
+  // The existing API omits Stripe linkage. Check only unknown founders in the
+  // reminder window; never change billing, retain portal URLs or poll repeatedly.
+  const key = licenseReminders.beginLinkCheck(status);
+  if (!key) return;
+  try {
+    const token = await getSavedToken();
+    if (!token || licenseReminders.getKey() !== key) return;
+    const result = await requestLicensePortal(token);
+    if (typeof result.linked === 'boolean') licenseReminders.setLink(result.linked,key);
+  } catch (_) {}
+}
+ipcRenderer.on('license-status', (_event,status) => updateLicenseReminder(status).catch(() => {}));
 ipcRenderer.on('operator-firewall-status', (_event, status) => {
   if (status?.active === true || status?.managed === false) return operatorNotifications.resolve('program-firewall');
   operatorNotifications.add({ id:'program-firewall',title:'Network access needs attention',

@@ -268,3 +268,6 @@ body.dark-theme #liturgia-notification-center {
     scroll-behavior:auto!important;
   }
 }
+
+.lnt-pill-icon.is-error {color:#db4545;background:linear-gradient(145deg,#db454538,#db454518)}
+.lnt-footer-dot.is-error {background:#db4545}

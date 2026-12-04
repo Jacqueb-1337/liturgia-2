@@ -1,5 +1,13 @@
 # Changelog
 
+## 6.1.38 - 2026-12-04
+
+- feat: show license and free trial reminders at 30, 14, 7 and 1 days remaining
+- feat: skip missed reminder windows and replace older notices, preserving reminder state across restarts
+- feat: open existing subscription setup and Stripe billing portal from notification actions
+- fix: distinguish informational renewal reminders, yellow trial warnings and red confirmed expiration errors
+- test: cover reminder timing, renewal, billing classification and offline behavior
+
 ## 6.1.37 - 2026-10-25
 
 - feat: import PowerPoint PPTX files using JavaScript OOXML parsing and HTML/SVG rendering without Microsoft PowerPoint or Windows Office APIs
