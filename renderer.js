@@ -7538,7 +7538,7 @@ function promptTutorialAfterSignIn() {
 function importSongs() {
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = '.json,.litsong,.txt,.rtf,.zip,.db';
+  input.accept = '.json,.litsong,.txt,.rtf,.zip,.db,.mb';
   input.multiple = true;
   input.onchange = (e) => processSongImportFiles(Array.from(e.target.files));
   input.click();
@@ -7548,6 +7548,8 @@ async function processSongImportFiles(files) {
   if (!files || files.length === 0) return;
 
   let addedCount = 0;
+  let handledEasyWorship = false;
+  const importedDatabaseDirs = new Set();
 
   // Process a plain-text string (possibly containing multiple songs separated by ====)
   // fallbackTitle is used only when the block has no title line of its own.
@@ -7600,8 +7602,12 @@ async function processSongImportFiles(files) {
           }
         });
 
-      } else if (fileExt === '.db') {
-        // EasyWorship Songs.db / SongWords.db — handled in main process via sql.js
+      } else if (fileExt === '.db' || fileExt === '.mb') {
+        // Both SQLite and Paradox databases are handled in the main process.
+        handledEasyWorship = true;
+        const dir = path.dirname(file.path);
+        if (importedDatabaseDirs.has(dir)) continue;
+        importedDatabaseDirs.add(dir);
         const result = await ipcRenderer.invoke('import-ew-db-file', file.path);
         if (result && result.added > 0) {
           // Main process already wrote to songs.json; sync allSongs from disk
@@ -7623,7 +7629,7 @@ async function processSongImportFiles(files) {
           if (result && result.error) console.warn('[import-ew-db-file]', result.error);
           const _ti2 = document.createElement('div');
           _ti2.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#555;color:#fff;padding:10px 20px;border-radius:6px;font-size:13px;z-index:9999;box-shadow:0 2px 12px rgba(0,0,0,0.35);pointer-events:none;white-space:nowrap;';
-          _ti2.textContent = `No new songs found in ${fileName}${result ? ` (${result.total} found, all duplicates)` : ''}.`;
+          _ti2.textContent = result?.error || (result?.total ? `EasyWorship: ${result.total} songs found, all duplicates.` : 'No readable songs found in the EasyWorship database.');
           document.body.appendChild(_ti2);
           setTimeout(() => { try { document.body.removeChild(_ti2); } catch (e) {} }, 4000);
         }
@@ -7694,7 +7700,7 @@ async function processSongImportFiles(files) {
       alert('Failed to save imported songs');
     }
   } else {
-    alert('No new songs to import (duplicates skipped or invalid files)');
+    if (!handledEasyWorship) alert('No new songs to import (duplicates skipped or invalid files)');
   }
 }
 
