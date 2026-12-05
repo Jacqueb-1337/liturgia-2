@@ -464,7 +464,7 @@ function stripRtf(rtf) {
         }
         
         curskip = 0;
-        word_lower = word.toLowerCase();
+        const word_lower = word.toLowerCase();
         
         if (destinations.has(word_lower)) {
           ignorable = true;
@@ -534,18 +534,9 @@ function findDatabasesDirUnder(root, maxDepth = 4) {
       if (depth > maxDepth) continue;
       let entries = [];
       try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
-      // Quick check: if this directory contains Songs.db and SongWords.db
-      const names = entries.map(e => e.name.toLowerCase());
-      if (names.includes('songs.db') && names.includes('songwords.db')) return dir;
-      // Also accept `Databases` folder
-      if (names.includes('databases')) {
-        const dbDir = path.join(dir, 'Databases');
-        // Check both Databases/ and Databases/Data/
-        const dataDir = path.join(dbDir, 'Data');
-        if (fs.existsSync(path.join(dataDir, 'Songs.db'))) return dataDir;
-        if (fs.existsSync(path.join(dbDir, 'Songs.db'))) return dbDir;
-        return dbDir;
-      }
+      // Both modern SQLite and legacy Paradox libraries contain Songs.db.
+      // Return the actual directory, even with a missing companion, for a useful error.
+      if (entries.some(e => e.isFile() && e.name.toLowerCase() === 'songs.db')) return dir;
       for (const e of entries) {
         if (e.isDirectory()) toVisit.push({ dir: path.join(dir, e.name), depth: depth + 1 });
       }
@@ -555,19 +546,21 @@ function findDatabasesDirUnder(root, maxDepth = 4) {
 }
 
 async function importEasyWorshipFromDir(databasesDir) {
-  // Returns array of { title, author, text }
-  const SQL = await ensureSqlJs();
-  if (!SQL) throw new Error('sql.js not available');
-
-  const songsDbPath = path.join(databasesDir, 'Songs.db');
-  const songWordsDbPath = path.join(databasesDir, 'SongWords.db');
-  if (!fs.existsSync(songsDbPath) || !fs.existsSync(songWordsDbPath)) {
-    return [];
+  const { findFiles, isSQLite, readLegacySongs } = require('./lib/legacyEasyWorship');
+  const files = findFiles(databasesDir);
+  if (!files.songs) throw new Error('Songs.DB was not found. Select the EasyWorship database folder.');
+  const songsBuf = fs.readFileSync(files.songs);
+  if (!isSQLite(songsBuf)) {
+    if (!files.memo) throw new Error('Legacy EasyWorship database detected. Songs.MB is missing; copy it from the same database folder.');
+    return readLegacySongs(songsBuf, fs.readFileSync(files.memo)).map(({ title, author, copyright, rtf }) => ({
+      title, author, copyright, text: normalizeVerseSpacing(stripRtf(rtf))
+    })).filter(song => song.text.trim());
   }
-
-  // Load DB files into sql.js (WASM) in-memory DBs
-  const songsBuf = fs.readFileSync(songsDbPath);
-  const wordsBuf = fs.readFileSync(songWordsDbPath);
+  if (!files.words) throw new Error('SongWords.db is missing; copy it from the same EasyWorship database folder.');
+  const SQL = await ensureSqlJs();
+  if (!SQL) throw new Error('SQLite importer dependency is unavailable.');
+  const wordsBuf = fs.readFileSync(files.words);
+  if (!isSQLite(wordsBuf)) throw new Error('SongWords.db is not a SQLite database.');
   const dbSongs = new SQL.Database(new Uint8Array(songsBuf));
   const dbWords = new SQL.Database(new Uint8Array(wordsBuf));
 
@@ -601,13 +594,6 @@ async function importEasyWorshipFromDir(databasesDir) {
 }
 
 async function importEasyWorshipHandler() {
-  const SQL = await ensureSqlJs();
-  if (!SQL) {
-    await dialog.showMessageBox({ type: 'error', message: 'Dependency missing', detail: 'The package "sql.js" (WASM) is required to import EasyWorship databases. Please run "npm install" in the app directory and restart the app.', buttons: ['OK'] });
-    if (mainWindow && mainWindow.webContents) mainWindow.webContents.send('easyworship-import-disabled', { reason: 'sql-missing' });
-    return;
-  }
-
   const choice = await dialog.showMessageBox({
     type: 'question',
     buttons: ['Auto Scan', 'Select Folder', 'Cancel'],
@@ -645,9 +631,14 @@ async function importEasyWorshipHandler() {
 
   if (!databasesDir) return;
 
-  const songs = await importEasyWorshipFromDir(databasesDir);
+  let songs;
+  try { songs = await importEasyWorshipFromDir(databasesDir); }
+  catch (e) {
+    await dialog.showMessageBox({ type: 'error', message: 'EasyWorship import failed', detail: e.message || String(e), buttons: ['OK'] });
+    return;
+  }
   if (!songs || songs.length === 0) {
-    await dialog.showMessageBox({ type: 'info', message: 'No songs found', detail: `No Songs.db/SongWords.db data found under ${databasesDir}`, buttons: ['OK'] });
+    await dialog.showMessageBox({ type: 'info', message: 'No songs found', detail: `No readable songs found under ${databasesDir}`, buttons: ['OK'] });
     return;
   }
 
@@ -711,7 +702,7 @@ async function importEasyWorshipHandler() {
       }
     }
     
-    existing.push({ title: s.title, author: s.author, lyrics });
+    existing.push({ title: s.title, author: s.author, ...(s.copyright ? { copyright: s.copyright } : {}), lyrics });
     added++;
   }
 
@@ -1658,10 +1649,10 @@ ipcMain.handle('import-ew-db-file', async (_event, dbFilePath) => {
           lyrics.push({ section: '', text: s.text.trim() });
         }
       }
-      existing.push({ title: s.title, author: s.author, lyrics });
+      existing.push({ title: s.title, author: s.author, ...(s.copyright ? { copyright: s.copyright } : {}), lyrics });
       added++;
     }
-    try { fs.writeFileSync(songsPath, JSON.stringify(existing, null, 2), 'utf8'); } catch {}
+    fs.writeFileSync(songsPath, JSON.stringify(existing, null, 2), 'utf8');
     return { added, total: songs.length };
   } catch (e) {
     console.error('[import-ew-db-file]', e);
