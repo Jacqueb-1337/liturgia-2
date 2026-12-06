@@ -1,5 +1,9 @@
 # Changelog
 
+## 6.1.39 - 2026-12-05
+
+- fix: import legacy EasyWorship Paradox Songs.DB and Songs.MB databases directly, with clearer missing-file errors.
+
 ## 6.1.38 - 2026-12-04
 
 - feat: show license and free trial reminders at 30, 14, 7 and 1 days remaining
