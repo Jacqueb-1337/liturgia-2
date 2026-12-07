@@ -6652,7 +6652,7 @@ async function updateLiveFromSongVerse(verseIndex) {
             author: song.author || '',
             section: verseData.section || '',
             text: verseData.text || '',
-            lyricIndex: verseIndex
+            lyricIndex: verseIndex, songIndex
           }],
           schedule: [],
           scheduling: {
@@ -11448,7 +11448,25 @@ ipcRenderer.on('relay-push-state-request', async () => {
   }
 });
 
-ipcRenderer.on('remote-command', async (event, { deviceId, deviceName, command, data }) => {
+let remoteCommandQueue=Promise.resolve();
+ipcRenderer.on('remote-command', (event, message) => {
+  remoteCommandQueue=remoteCommandQueue.then(()=>executeRemoteCommand(message)).catch(e=>console.error('[remote] Queue error:',e));
+});
+async function displayRemoteSongVerse(data){
+        const song=allSongs[data.songIndex];
+        if(!Number.isInteger(data.songIndex)||!Number.isInteger(data.verseIndex)||!song)throw Error('Song or lyric not found');
+        const total=song.lyrics.reduce((n,section)=>n+section.text.split(/\n\n+/).length,0);
+        if(data.verseIndex<0||data.verseIndex>=total)throw Error('Lyric not found');
+        if(currentTab!=='songs')switchTab('songs');
+        selectedSongIndices=[data.songIndex];selectedSongVerseIndex=data.verseIndex;
+        displaySelectedSong();renderSongList(filteredSongs.length?filteredSongs:allSongs);
+        await updatePreviewFromSongVerse(data.verseIndex);
+        if(!liveMode)await toggleLive(true,{skipInitialContent:true});
+        await updateLiveFromSongVerse(data.verseIndex);
+        await pushBrowserRemoteState();
+}
+
+async function executeRemoteCommand({ deviceId, deviceName, command, data={}, requestId }) {
   console.log('[remote] Command from', deviceName, ':', command, data);
   
   try {
@@ -11457,7 +11475,7 @@ ipcRenderer.on('remote-command', async (event, { deviceId, deviceName, command, 
         try {
           await pushBrowserRemoteState();
         } catch (err) {
-          console.error('[relay] Failed to push state on REQUEST_STATE:', err);
+          throw err;
         }
         break;
 
@@ -11584,95 +11602,7 @@ ipcRenderer.on('remote-command', async (event, { deviceId, deviceName, command, 
         }
         break;
         
-      case 'DISPLAY_SONG_VERSE':
-        // Display a specific song verse live without changing desktop selection
-        if (typeof data.songIndex === 'number' && typeof data.verseIndex === 'number') {
-          console.log('[remote] Displaying song verse live - song:', data.songIndex, 'verse:', data.verseIndex);
-          const song = allSongs[data.songIndex];
-          if (!song) {
-            console.warn('[remote] Song not found at index:', data.songIndex);
-            break;
-          }
-          
-          // Get the verse text using same logic as getSongVerseText
-          let verseData = null;
-          let currentVerseIndex = 0;
-          for (const section of song.lyrics) {
-            const verses = section.text.split(/\n\n+/);
-            for (const verse of verses) {
-              if (currentVerseIndex === data.verseIndex) {
-                verseData = {
-                  title: song.title,
-                  section: section.section,
-                  text: verse
-                };
-                break;
-              }
-              currentVerseIndex++;
-            }
-            if (verseData) break;
-          }
-          
-          if (!verseData) {
-            console.warn('[remote] Verse not found at index:', data.verseIndex);
-            break;
-          }
-          
-          // Display it live using proper rendering (like updateLiveFromSongVerse but without changing selection)
-          hideVideoLiveBar();
-          hideWebsiteLivePanel(true);
-          
-          const settings = await ipcRenderer.invoke('load-settings');
-          const displays = await ipcRenderer.invoke('get-displays');
-          const defaultDisplayId = settings.defaultDisplay || (displays[0] ? displays[0].id : null);
-          const display = displays.find(d => d.id == defaultDisplayId) || displays[0];
-          const width = display ? display.bounds.width : 1920;
-          const height = display ? display.bounds.height : 1080;
-          
-          const liveCanvas = document.getElementById('live-canvas');
-          if (liveCanvas) {
-            const backgroundMedia = getBackgroundMedia(verseData.backgroundOverride) || getBackgroundMedia(defaultBackgrounds.songs);
-            const styles = getSongCanvasStyles(verseData.styleOverrides);
-            window.currentContent = {
-              type: 'song',
-              number: '',
-              text: verseData.text,
-              reference: `${verseData.title} - ${verseData.section}`,
-              showHint: null,
-              width: width,
-              height: height,
-              backgroundMedia: backgroundMedia,
-              styles
-            };
-            renderToCanvas(liveCanvas, window.currentContent, width, height);
-          }
-          
-          const backgroundMedia = getBackgroundMedia(verseData.backgroundOverride) || getBackgroundMedia(defaultBackgrounds.songs);
-          ipcRenderer.send('update-live-window', {
-            number: '',
-            text: verseData.text,
-            reference: `${verseData.title} - ${verseData.section}`,
-            showingCount: 1,
-            totalSelected: 1,
-            backgroundMedia: backgroundMedia,
-            styles: getSongCanvasStyles(verseData.styleOverrides),
-            _songEnabledFields: verseData.styleOverrides?.enabled || [],
-            _displayStyleOverrides: getPerDisplayStyleOverrides('song') || undefined,
-            transitionIn: transitionSettings['fade-in'],
-            transitionOut: transitionSettings['fade-out']
-          });
-          
-          // Turn on live mode if not already on
-          if (!liveMode) {
-            toggleLive(true);
-          }
-          // This path bypasses the normal desktop song-live handler.
-          // Push immediately so Browser Remote does not wait for another event.
-          await pushBrowserRemoteState();
-        } else {
-          console.warn('[remote] DISPLAY_SONG_VERSE missing songIndex or verseIndex:', data);
-        }
-        break;
+      case 'DISPLAY_SONG_VERSE': await displayRemoteSongVerse(data); break;
 
       case 'UPSERT_SONG':
         await saveRemoteSong(data || {});
@@ -11687,11 +11617,12 @@ ipcRenderer.on('remote-command', async (event, { deviceId, deviceName, command, 
         break;
 
       case 'GO_LIVE':
+        if(requestId&&currentTab!==(data.contentType==='song'?'songs':'verses'))throw Error('Selected content changed; choose the slide again');
         // Make current selection go live
         if (currentTab === 'verses' && selectedIndices.length > 0) {
           await handleVerseDoubleClick(selectedIndices);
         } else if (currentTab === 'songs' && selectedSongIndices.length > 0 && selectedSongVerseIndex !== null) {
-          await handleSongVerseDoubleClick(selectedSongVerseIndex);
+          await displayRemoteSongVerse({songIndex:selectedSongIndices[0],verseIndex:selectedSongVerseIndex});
         } else if (!liveMode) {
           // No selection but live mode is off - just turn it on
           await toggleLive(true);
@@ -11700,6 +11631,7 @@ ipcRenderer.on('remote-command', async (event, { deviceId, deviceName, command, 
         break;
         
       case 'SET_LIVE_MODE':
+        if(requestId&&data.enabled!==false&&currentTab!==(data.contentType==='song'?'songs':'verses'))throw Error('Selected content changed; choose the slide again');
         await toggleLive(data && data.enabled !== false);
         await pushBrowserRemoteState();
         break;
@@ -11716,14 +11648,36 @@ ipcRenderer.on('remote-command', async (event, { deviceId, deviceName, command, 
         await pushBrowserRemoteState();
         break;
         
+      case 'NAVIGATE_LIVE_SLIDE': {
+        const live=getCurrentLiveFields(),direction=data.direction===-1?-1:1;
+        if(!liveMode)throw Error('Nothing is live');
+        if(data.contentType==='song'){
+          const song=live.songs[0];
+          if(!song)throw Error('Live content changed; try again');
+          const matches=allSongs.map((x,i)=>({x,i})).filter(({x})=>x.title===song.title&&(!song.author||x.author===song.author));
+          const index=Number.isInteger(song.songIndex)&&allSongs[song.songIndex]?.title===song.title?song.songIndex:matches.length===1?matches[0].i:-1;
+          if(index<0||!Number.isInteger(song.lyricIndex))throw Error('Live song position unavailable');
+          await displayRemoteSongVerse({songIndex:index,verseIndex:song.lyricIndex+direction});
+        }else{
+          const verse=direction<0?live.bible[0]:live.bible.at(-1);
+          if(!verse)throw Error('Live content changed; try again');
+          const key=verse.book+' '+verse.chapter+':'+(direction<0?verse.startVerse:verse.endVerse||verse.startVerse);
+          const current=allVerses.findIndex(v=>v.key===key),index=current+direction;
+          if(current<0||!allVerses[index])throw Error('End of Bible');
+          if(currentTab!=='verses')switchTab('verses');
+          await handleVerseDoubleClick(index);await pushBrowserRemoteState();
+        }break;
+      }
       case 'NEXT_VERSE':
         // Navigate to next verse
-        selectNextVerse();
+        if(data.contentType==='song'){if(currentTab!=='songs')switchTab('songs');selectNextSongVerse();}else{if(currentTab!=='verses')switchTab('verses');selectNextVerse();}
+        await pushBrowserRemoteState();
         break;
         
       case 'PREV_VERSE':
         // Navigate to previous verse
-        selectPrevVerse();
+        if(data.contentType==='song'){if(currentTab!=='songs')switchTab('songs');selectPrevSongVerse();}else{if(currentTab!=='verses')switchTab('verses');selectPrevVerse();}
+        await pushBrowserRemoteState();
         break;
         
       case 'NEXT_SCHEDULE_ITEM':
@@ -11780,8 +11734,8 @@ ipcRenderer.on('remote-command', async (event, { deviceId, deviceName, command, 
             } else if (schedItem.type === 'song') {
               if (currentTab !== 'songs') switchTab('songs');
               selectedSongIndices = [schedItem.songIndex];
-              let targetVerseIndex = 0;
-              if (typeof data.subItemIndex === 'number') {
+              let targetVerseIndex = Number.isInteger(data.lyricIndex)?data.lyricIndex:0;
+              if (!Number.isInteger(data.lyricIndex)&&typeof data.subItemIndex === 'number') {
                 const song = allSongs[schedItem.songIndex];
                 const sections = song && Array.isArray(song.lyrics) ? song.lyrics : [];
                 for (let sectionIndex = 0; sectionIndex < data.subItemIndex && sectionIndex < sections.length; sectionIndex++) {
@@ -11854,11 +11808,14 @@ ipcRenderer.on('remote-command', async (event, { deviceId, deviceName, command, 
         openTextStyleModal();
         break;
 
+      default: throw Error('Unsupported command: '+command);
     }
+    if(requestId)ipcRenderer.send('remote-command-result',{requestId});
   } catch (e) {
     console.error('[remote] Error handling command:', e);
+    if(requestId)ipcRenderer.send('remote-command-result',{requestId,error:e.message||'Desktop command failed'});
   }
-});
+}
 
 // Export test hooks for unit tests (if running under Node)
 if (typeof module !== 'undefined' && module.exports) {

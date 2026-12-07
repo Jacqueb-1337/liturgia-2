@@ -26,6 +26,7 @@ class RemoteServer {
     this.lastError = null;
     this.pairedDevices = new Map(); // deviceId -> { name, paired, lastSeen }
     this.pendingPairs = new Map(); // deviceId -> { name, ws, resolve, reject }
+    this.commandResults = new Map();
     this.clients = new Map(); // ws -> { deviceId, deviceName, authed }
     
     this.loadPairedDevices();
@@ -689,6 +690,7 @@ window.addEventListener('pagehide', () => _postToRemoteOwner({ type: 'LITURGIA_R
       this.wss.close();
       this.wss = null;
     }
+    for(const entry of this.commandResults.values())entry.finish('Remote server stopped');
     this.clients.clear();
     console.log('[remote] Server stopped');
   }
@@ -1183,14 +1185,16 @@ window.addEventListener('pagehide', () => _postToRemoteOwner({ type: 'LITURGIA_R
   async handleCommand(ws, msg) {
     const client = this.clients.get(ws);
     if (!client || !client.authed) {
-      ws.send(JSON.stringify({ type: 'ERROR', error: 'Not authenticated' }));
+      ws.send(JSON.stringify({ type: 'ERROR', error: 'Not authenticated',commandId:msg.commandId }));
       return;
     }
     if (!(await this.refreshLiturgiaClientGrants(ws, client))) return;
     
+    if(typeof msg.command!=='string'||(msg.data!=null&&(typeof msg.data!=='object'||Array.isArray(msg.data)))){ws.send(JSON.stringify({type:'COMMAND_ERROR',commandId:msg.commandId,error:'Invalid command'}));return;}
     const required = this.requiredPermissionForCommand(msg.command, msg.data);
+    if (!required && msg.command !== 'REQUEST_STATE') { ws.send(JSON.stringify({type:'COMMAND_ERROR',commandId:msg.commandId,error:'Unsupported command'})); return; }
     if (required && !this.hasPermission(client, required)) {
-      ws.send(JSON.stringify({ type: 'FORBIDDEN', feature: required, command: msg.command }));
+      ws.send(JSON.stringify({ type: 'FORBIDDEN', feature: required, command: msg.command, commandId:msg.commandId }));
       return;
     }
 
@@ -1199,22 +1203,23 @@ window.addEventListener('pagehide', () => _postToRemoteOwner({ type: 'LITURGIA_R
         await this.handleAccountCommand(ws, msg);
         ws.send(JSON.stringify({ type: 'COMMAND_ACK', commandId: msg.commandId }));
       } catch (err) {
-        ws.send(JSON.stringify({ type: 'ACCOUNT_ERROR', error: err.message || 'Account action failed.' }));
+        ws.send(JSON.stringify({ type: 'ACCOUNT_ERROR', commandId:msg.commandId, error: err.message || 'Account action failed.' }));
       }
       return;
     }
 
-    // Forward command to main window
-    if (this.mainWindow && this.mainWindow.webContents) {
-      this.mainWindow.webContents.send('remote-command', {
-        deviceId: client.deviceId,
-        deviceName: client.deviceName,
-        command: msg.command,
-        data: msg.data
-      });
-    }
+    const contents=this.mainWindow?.webContents;
+    if (!contents || contents.isDestroyed?.()) {ws.send(JSON.stringify({type:'COMMAND_ERROR',commandId:msg.commandId,error:'Desktop unavailable'}));return;}
+    const requestId=crypto.randomUUID();
+    const finish=(error)=>{const entry=this.commandResults.get(requestId);if(!entry)return;clearTimeout(entry.timer);this.commandResults.delete(requestId);if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:error?'COMMAND_ERROR':'COMMAND_ACK',commandId:msg.commandId,error}));};
+    const timer=setTimeout(()=>finish('Desktop response timed out'),10000);
+    this.commandResults.set(requestId,{finish,timer,contents});
+    try {contents.send('remote-command',{deviceId:client.deviceId,deviceName:client.deviceName,command:msg.command,data:msg.data||{},requestId});}catch(e){finish(e.message);}
+  }
     
-    ws.send(JSON.stringify({ type: 'COMMAND_ACK', commandId: msg.commandId }));
+  completeCommand(sender, requestId, error) {
+    const pending=this.commandResults.get(requestId);
+    if(pending && pending.contents===sender)pending.finish(error);
   }
 
   async refreshLiturgiaClientGrants(ws, client) {
@@ -1271,7 +1276,7 @@ window.addEventListener('pagehide', () => _postToRemoteOwner({ type: 'LITURGIA_R
   handleSubscribe(ws, msg) {
     const client = this.clients.get(ws);
     if (!client || !client.authed) {
-      ws.send(JSON.stringify({ type: 'ERROR', error: 'Not authenticated' }));
+      ws.send(JSON.stringify({ type: 'ERROR', error: 'Not authenticated',commandId:msg.commandId }));
       return;
     }
     
@@ -1331,13 +1336,14 @@ window.addEventListener('pagehide', () => _postToRemoteOwner({ type: 'LITURGIA_R
       ACCOUNT_RESET_ROLE: 'accounts.manageRoles',
       ACCOUNT_UPDATE_DELEGATE: 'accounts.manageDelegates'
     };
-    if (command === 'GO_LIVE' || command === 'SET_LIVE_MODE') return data && data.contentType === 'song' ? 'presentation.goLiveSongs' : 'presentation.goLiveVerses';
+    if(command==='NEXT_VERSE'||command==='PREV_VERSE')return data?.contentType==='song'?'songs.view':'verses.select';
+    if (command === 'NAVIGATE_LIVE_SLIDE' || command === 'GO_LIVE' || command === 'SET_LIVE_MODE') return data && data.contentType === 'song' ? 'presentation.goLiveSongs' : 'presentation.goLiveVerses';
     if (command === 'SELECT_VERSE' && data && data.goLive) return 'presentation.goLiveVerses';
-    return permissions[command] || null;
+    return Object.hasOwn(permissions,command)?permissions[command]:null;
   }
 
   filterStateForClient(data, client) {
-    const state = data && typeof data === 'object' ? { ...data } : {};
+    const state = data && typeof data === 'object' ? { ...data, ...(data.preview ? {preview:{...data.preview}} : {}) } : {};
     if (!this.hasPermission(client, 'verses.view')) {
       state.bible = [];
       state.verseRefs = [];

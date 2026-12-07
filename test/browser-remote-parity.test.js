@@ -70,7 +70,8 @@ describe('browser remote parity safeguards', () => {
     expect(css).toContain('.mobile-quick-controls');
     expect(css).toContain('#remote-app > main { padding-bottom: 86px; }');
     expect(renderer).toContain('function scheduleBrowserRemoteCanvasRefresh(delay = 250)');
-    expect(renderer).toContain('This path bypasses the normal desktop song-live handler.');
+    expect(renderer).toContain('await updateLiveFromSongVerse(data.verseIndex)');
+    expect(renderer).toContain('await displayRemoteSongVerse(data)');
   });
 
   test('desktop remote keeps touch scrolling, schedule navigation, and presentation controls wired', () => {

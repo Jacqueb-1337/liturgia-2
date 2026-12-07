@@ -140,6 +140,7 @@ let SQL = null;
 let pendingUpdate = null;
 let lastUpdateCheck = null;
 let remoteServer = null;
+ipcMain.on('remote-command-result',(event,{requestId,error}={})=>remoteServer?.completeCommand(event.sender,requestId,error));
 let relayClient = null;
 async function ensureSqlJs() {
   if (SQL) return SQL;
