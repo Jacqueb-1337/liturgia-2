@@ -19,7 +19,7 @@ describe('browser remote parity safeguards', () => {
     expect(renderer).toContain('function getCurrentPreviewFields()');
     expect(renderer).toContain('preview: getCurrentPreviewFields()');
     expect(renderer).toContain('await pushBrowserRemoteState();');
-    expect(browser).toContain("const preview = describe(state.preview, 'Preview');");
+    expect(browser).toContain("const preview = describe(previewPending?.fields||state.preview, 'Preview');");
     expect(browser).toContain('canvases.preview');
     expect(browser).toContain('canvases.live');
   });
@@ -86,7 +86,7 @@ describe('browser remote parity safeguards', () => {
     expect(browser).toContain('function navigateScheduleItem(item)');
     expect(browser).toContain('function navigateDesktopScheduleItem(doc, item, subItem = null)');
     expect(browser).toContain("activateTab('verses')");
-    expect(browser).toContain("activateTab('songs')");
+    const scheduleHandler=browser.slice(browser.indexOf("function navigateDesktopScheduleItem("),browser.indexOf("let desktopSwipeClose"));expect(scheduleHandler).not.toContain("activateTab(");expect(scheduleHandler).toContain("selectDesktopVerse(doc,reference)");
     expect(browser).toContain('function goLiveDesktopSelection()');
     expect(browser).toContain("command('SET_LIVE_MODE', { enabled: false");
     expect(browser).toContain('selectedDesktopSongVerseIndex');

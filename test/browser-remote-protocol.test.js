@@ -29,3 +29,37 @@ test('state filtering does not erase other clients preview',()=>{
  const full=server.filterStateForClient(state,{grants:{'songs.view':true,'verses.view':true}});
  expect(full.preview).toEqual({songs:[{title:'Song'}],bible:[{book:'John'}]});
 });
+test('browser login persists across access modes and process instances',async()=>{
+ const os=require('os'),fs=require('fs'),path=require('path');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'liturgia-session-')),app={getPath:()=>dir};
+ try{
+  const server=Object.create(RemoteServer.prototype);server.app=app;
+  const first=server.createBrowserSession('phone','liturgia','owner@example.test',null,'owner',true,{'songs.view':true});
+  server.createBrowserSession('phone','credentials',null,'local');
+  const restarted=Object.create(RemoteServer.prototype);restarted.app=app;restarted.getBrowserAccessMode=()=> 'liturgia';restarted.listLiturgiaAccountUsers=async()=>({users:[{email:'owner@example.test',id:'owner',isOwner:true,grants:{'songs.view':true}}]});restarted.authorizeClient=jest.fn();
+  expect(await restarted.authorizeStoredSession({},'phone','Phone',first)).toBe(true);
+  expect(restarted.authorizeClient.mock.calls[0][8]).toBe(first);
+  expect(await restarted.authorizeStoredSession({},'other','Other',first)).toBe(false);
+  expect(RemoteServer.readAccessStore(app).sessions).toHaveLength(2);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+test('access policy disconnects only browser sessions',()=>{
+ const server=Object.create(RemoteServer.prototype),browser={close:jest.fn()},native={close:jest.fn()};
+ server.clients=new Map([[browser,{authed:true,access:'open'}],[native,{authed:true,access:'paired'}]]);
+ server.disconnectBrowserSessions();expect(browser.close).toHaveBeenCalled();expect(server.clients.get(browser).authed).toBe(false);expect(native.close).not.toHaveBeenCalled();
+});
+
+test('active remote notification never accesses a destroyed BrowserWindow',()=>{
+ const {server}=setup();
+ server.mainWindow={isDestroyed:()=>true,get webContents(){throw Error('Object has been destroyed')}};
+ expect(()=>server.notifyActiveRemotes()).not.toThrow();
+ server.mainWindow={isDestroyed:()=>false,get webContents(){throw Error('Object has been destroyed')}};
+ expect(()=>server.notifyActiveRemotes()).not.toThrow();
+});
+test('active remotes are deduplicated and exclude closed or unauthenticated clients',()=>{
+ const {server,contents,sockets}=setup();server.clients.set({readyState:WebSocket.OPEN},{authed:true,deviceId:'tablet-0',deviceName:'Tablet'});
+ server.clients.set({readyState:3},{authed:true,deviceId:'closed'});
+ server.clients.set({readyState:WebSocket.OPEN},{authed:false,deviceId:'pending'});
+ server.notifyActiveRemotes();expect(contents.send).toHaveBeenCalledWith('remote-active-clients',expect.arrayContaining([expect.objectContaining({id:'tablet-0',name:'Tablet'})]));
+ expect(server.getActiveRemoteClients()).toHaveLength(2);
+});

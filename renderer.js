@@ -53,6 +53,8 @@ const operatorNotifications = createOperatorNotifications({
   }
 });
 window.liturgiaNotifications = operatorNotifications;
+require('./lib/remoteControlMenu').createRemoteControl({doc:document,ipc:ipcRenderer,clipboard:require('electron').clipboard});
+require('./lib/remoteStreamDock').createRemoteStreamDock({doc:document,ipc:ipcRenderer});
 const licenseReminders = require('./lib/licenseReminders').createLicenseReminders({ storage: window.localStorage, notifications: operatorNotifications });
 async function requestLicensePortal(token) {
   const res = await fetch(LICENSE_SERVER + '/create-portal-session.php', {
@@ -873,13 +875,16 @@ function buildBrowserRemoteState() {
       hasSchedule: scheduleItems.length > 0
     },
     allScheduleItems: buildRelayAllScheduleItems(),
-    allSongs: allSongs.map((song, index) => ({ index, title: song.title, author: song.author || '', lyrics: song.lyrics || [] })),
-    verseMeta: { verseCounts: dynamicBibleMeta.verseCounts, bookNames: dynamicBibleMeta.bookNames },
+    allSongs: allSongs.map((song, index) => ({ index, title: song.title, author: song.author || '', hymnal:song.hymnal||'', lyrics: song.lyrics || [] })),
+    verseMeta: { verseCounts: dynamicBibleMeta.verseCounts, bookNames: dynamicBibleMeta.bookNames, translation:currentBibleFile },
     verseRefs: allVerses.map((verse, index) => ({ index, key: verse.key })),
-    previewStyles: { ...previewStyles },
+    remoteMedia:allMedia.map((m,index)=>({index,name:m.name||m.title||m.type,type:m.type})), remoteMediaIndex:selectedMediaIndex, remoteDeck:remoteDeckState(), remoteVideo:remoteVideoState(), remoteWebsite:remoteWebsiteState(), dualTranslation:{enabled:dualTranslationEnabled,id:secondaryBibleFile}, previewStyles: { ...previewStyles }, transitions:{...transitionSettings},
     presentationModes: { live: !!liveMode, clear: !!clearMode, black: !!blackMode },
     lastUpdated: Date.now()
   };
+  const liveVerse=state.bible?.[0];
+  const i=liveVerse?allVerses.findIndex(v=>v.key===liveVerse.book+' '+liveVerse.chapter+':'+liveVerse.startVerse):-1;
+  state.presenterVerses=i<0?[]:allVerses.slice(Math.max(0,i-12),i+13).map(v=>({key:v.key,text:v.text}));
   state.remoteCanvases = getRemoteCanvasSnapshots();
   return state;
 }
@@ -899,6 +904,18 @@ function scheduleBrowserRemoteCanvasRefresh(delay = 250) {
   }, delay);
 }
 
+function remoteDeckState(){
+  const p=presentationRuntime?.preview,l=presentationRuntime?.live;
+  return {preview:p?{index:p.index,mediaIndex:allMedia.indexOf(p.media),slides:(p.media.slides||[]).map((s,i)=>({index:i,title:s.title||'Slide '+(i+1)}))}:null,live:l?{index:l.index,step:l.step}:null};
+}
+function remoteVideoState(){
+  const v=window._liveVideoElement;
+  return v&&document.getElementById('video-live-bar')?.classList.contains('active')?{paused:v.paused,duration:Number.isFinite(v.duration)?v.duration:0,time:v.currentTime,rate:v.playbackRate}:null;
+}
+function remoteWebsiteState(){
+  if(!_websiteIsLive)return null;
+  const w=document.getElementById('website-live-webview');try{return {url:w.getURL(),back:w.canGoBack(),forward:w.canGoForward()};}catch(_){return null;}
+}
 async function pushBrowserRemoteState() {
   const state = buildBrowserRemoteState();
   lastRelayState = state;
@@ -957,7 +974,7 @@ function buildRelayAllScheduleItems() {
     } else if (item.type === 'media') {
       const media = item.mediaIndex !== undefined ? allMedia[item.mediaIndex] : null;
       const label = media ? (media.name || media.filename || 'Media') : 'Media';
-      return { index: idx, label, type: 'media', subItems: [] };
+      return { index: idx, label, type: 'media', mediaIndex:item.mediaIndex, subItems: [] };
     }
     return { index: idx, label: 'Item', type: item.type || 'unknown', subItems: [] };
   });
@@ -991,7 +1008,10 @@ async function pushScheduleUpdate() {
       })),
       lastUpdated: Date.now()
     };
-    state.remoteCanvases = getRemoteCanvasSnapshots();
+    const liveVerse=state.bible?.[0];
+  const i=liveVerse?allVerses.findIndex(v=>v.key===liveVerse.book+' '+liveVerse.chapter+':'+liveVerse.startVerse):-1;
+  state.presenterVerses=i<0?[]:allVerses.slice(Math.max(0,i-12),i+13).map(v=>({key:v.key,text:v.text}));
+  state.remoteCanvases = getRemoteCanvasSnapshots();
     lastRelayState = state;
     await ipcRenderer.invoke('relay-push-state', state);
   } catch (err) {
@@ -3919,7 +3939,10 @@ async function updateLive(verseOrIndices) {
       lastUpdated: Date.now()
     };
     console.log('[relay] Pushing state:', JSON.stringify(state));
-    state.remoteCanvases = getRemoteCanvasSnapshots();
+    const liveVerse=state.bible?.[0];
+  const i=liveVerse?allVerses.findIndex(v=>v.key===liveVerse.book+' '+liveVerse.chapter+':'+liveVerse.startVerse):-1;
+  state.presenterVerses=i<0?[]:allVerses.slice(Math.max(0,i-12),i+13).map(v=>({key:v.key,text:v.text}));
+  state.remoteCanvases = getRemoteCanvasSnapshots();
     lastRelayState = state;
     await ipcRenderer.invoke('relay-push-state', state);
     scheduleBrowserRemoteCanvasRefresh();
@@ -6670,7 +6693,10 @@ async function updateLiveFromSongVerse(verseIndex) {
           lastUpdated: Date.now()
         };
         console.log('[relay] Pushing song state:', JSON.stringify(state));
-        state.remoteCanvases = getRemoteCanvasSnapshots();
+        const liveVerse=state.bible?.[0];
+  const i=liveVerse?allVerses.findIndex(v=>v.key===liveVerse.book+' '+liveVerse.chapter+':'+liveVerse.startVerse):-1;
+  state.presenterVerses=i<0?[]:allVerses.slice(Math.max(0,i-12),i+13).map(v=>({key:v.key,text:v.text}));
+  state.remoteCanvases = getRemoteCanvasSnapshots();
         lastRelayState = state;
         await ipcRenderer.invoke('relay-push-state', state);
         scheduleBrowserRemoteCanvasRefresh();
@@ -7605,10 +7631,12 @@ async function processSongImportFiles(files) {
       } else if (fileExt === '.db' || fileExt === '.mb') {
         // Both SQLite and Paradox databases are handled in the main process.
         handledEasyWorship = true;
-        const dir = path.dirname(file.path);
+        const sourcePath = require('electron').webUtils?.getPathForFile?.(file) || file.path;
+        if (!sourcePath) throw new Error('Cannot resolve imported database path');
+        const dir = path.dirname(sourcePath);
         if (importedDatabaseDirs.has(dir)) continue;
         importedDatabaseDirs.add(dir);
-        const result = await ipcRenderer.invoke('import-ew-db-file', file.path);
+        const result = await ipcRenderer.invoke('import-ew-db-file', sourcePath);
         if (result && result.added > 0) {
           // Main process already wrote to songs.json; sync allSongs from disk
           try {
@@ -8231,7 +8259,7 @@ async function loadMedia() {
   }
 }
 
-async function saveMedia() {
+async function saveMedia(strict=false) {
   try {
     const userData = await ipcRenderer.invoke('get-user-data-path');
     const mediaPath = path.join(userData, 'media.json');
@@ -8241,7 +8269,7 @@ async function saveMedia() {
     };
     fs.writeFileSync(mediaPath, JSON.stringify(mediaData, null, 2), 'utf8');
   } catch (err) {
-    console.error('Failed to save media:', err);
+    console.error('Failed to save media:', err);if(strict)throw err;
   }
 }
 
@@ -11467,7 +11495,7 @@ async function displayRemoteSongVerse(data){
 }
 
 async function executeRemoteCommand({ deviceId, deviceName, command, data={}, requestId }) {
-  console.log('[remote] Command from', deviceName, ':', command, data);
+  console.log('[remote] Command from', deviceName, ':', command, command==='MEDIA_UPLOAD_CHUNK'?{offset:data.offset}:data);
   
   try {
     switch (command) {
@@ -11531,14 +11559,24 @@ async function executeRemoteCommand({ deviceId, deviceName, command, data={}, re
         }
         break;
 
+      case 'BROWSE_VERSES': {
+        const total=allVerses.length;
+        const center=data.key?allVerses.findIndex(v=>v.key===data.key):null;
+        if(data.key&&center<0)throw Error('Scripture reference not found');
+        const start=Math.max(0,Math.min(total,center!=null?center-30:Number.isInteger(data.start)?data.start:0));
+        const rows=allVerses.slice(start,start+80).map((v,i)=>({index:start+i,key:v.key,text:v.text||''}));
+        if(requestId)ipcRenderer.send('remote-command-result',{requestId,result:{start,total,rows,center}});
+        return;
+      }
       case 'LOOKUP_VERSES': {
-        if (!data.book || !data.chapter || !data.verse) break;
+        if (!data.book || !data.chapter || !data.verse) throw Error('Invalid scripture reference');
         const startKey = `${data.book} ${data.chapter}:${data.verse}`;
         const startIndex = allVerses.findIndex((verse) => verse.key === startKey);
-        if (startIndex < 0) break;
-        const endVerse = Number(data.verseEnd) >= Number(data.verse) ? Number(data.verseEnd) : Number(data.verse);
+        if (startIndex < 0) throw Error('Scripture reference not found');
+        const chapterCount=dynamicBibleMeta.verseCounts?.[data.book+' '+data.chapter];
+        const endVerse = data.browseChapter ? chapterCount||Number(data.verse) : Number(data.verseEnd) >= Number(data.verse) ? Number(data.verseEnd) : Number(data.verse);
         const selected = [];
-        for (let verseNumber = Number(data.verse); verseNumber <= endVerse; verseNumber++) {
+        for (let verseNumber = data.browseChapter?1:Number(data.verse); verseNumber <= endVerse; verseNumber++) {
           const verse = allVerses.find((entry) => entry.key === `${data.book} ${data.chapter}:${verseNumber}`);
           if (verse) selected.push({ verseNumber, text: verse.text || '' });
         }
@@ -11553,8 +11591,8 @@ async function executeRemoteCommand({ deviceId, deviceName, command, data={}, re
           songs: (lastRelayState && lastRelayState.songs) || [],
           scheduling: (lastRelayState && lastRelayState.scheduling) || { totalItems: scheduleItems.length, currentItem: currentLiveScheduleIndex, hasSchedule: scheduleItems.length > 0 },
           allScheduleItems: (lastRelayState && lastRelayState.allScheduleItems) || buildRelayAllScheduleItems(),
-          allSongs: (lastRelayState && lastRelayState.allSongs) || allSongs.map((song, idx) => ({ index: idx, title: song.title, author: song.author || '', lyrics: song.lyrics || [] })),
-          verseMeta: { verseCounts: dynamicBibleMeta.verseCounts, bookNames: dynamicBibleMeta.bookNames },
+          allSongs: (lastRelayState && lastRelayState.allSongs) || allSongs.map((song, idx) => ({ index: idx, title: song.title, author: song.author || '', hymnal:song.hymnal||'', lyrics: song.lyrics || [] })),
+          verseMeta: { verseCounts: dynamicBibleMeta.verseCounts, bookNames: dynamicBibleMeta.bookNames, translation:currentBibleFile },
           verseRefs: allVerses.map((verse, index) => ({ index, key: verse.key })),
           lastUpdated: Date.now()
         };
@@ -11566,7 +11604,7 @@ async function executeRemoteCommand({ deviceId, deviceName, command, data={}, re
 
       case 'SELECT_SONG':
         // Select a song by index and display it
-        if (typeof data.songIndex === 'number') {
+        if (Number.isInteger(data.songIndex)&&allSongs[data.songIndex]) {
           console.log('[remote] Selecting song index:', data.songIndex);
           // Switch to songs tab if not already there
           if (currentTab !== 'songs') {
@@ -11691,34 +11729,34 @@ async function executeRemoteCommand({ deviceId, deviceName, command, data={}, re
         break;
         
       case 'ADD_TO_SCHEDULE':
-        // Add verse to schedule from mobile
-        if (data && data.book && data.chapter && data.verse) {
-          const verseKey = `${data.book} ${data.chapter}:${data.verse}`;
-          console.log('[remote] Adding to schedule:', verseKey);
-          
-          // Find the verse index in allVerses
-          const verseIndex = allVerses.findIndex(v => v.key === verseKey);
-          if (verseIndex !== -1) {
-            // Add to schedule with proper indices structure
-            addScheduleItem([verseIndex]);
-            console.log('[remote] Added verse to schedule at index:', verseIndex);
-          } else {
-            console.error('[remote] Verse not found:', verseKey);
+      case 'ADD_MEDIA_TO_SCHEDULE':
+      case 'ADD_SONG_TO_SCHEDULE': {
+        let item;
+        if(command==='ADD_TO_SCHEDULE'){
+          const start=Number(data.verse),end=Number(data.verseEnd)||start;
+          if(!data.book||!Number.isInteger(start)||start<1||end<start||end-start>=200)throw Error('Invalid verse range');
+          const indices=[];
+          for(let n=start;n<=end;n++){
+            const i=allVerses.findIndex(v=>v.key===data.book+' '+data.chapter+':'+n);
+            if(i<0)throw Error('Verse not found');
+            indices.push(i);
           }
-        } else {
-          console.warn('[remote] ADD_TO_SCHEDULE missing data:', data);
+          item={type:'verses',indices,expanded:false,selectedVerses:[]};
+        }else if(command==='ADD_MEDIA_TO_SCHEDULE'){
+          const media=allMedia[data.index];if(!Number.isInteger(data.index)||!media||(media.name||media.title||media.type)!==data.name)throw Error('Media changed; select it again');item={type:'media',mediaIndex:data.index,expanded:false};
+        }else{
+          if(!Number.isInteger(data.songIndex)||!allSongs[data.songIndex])throw Error('Song not found');
+          item={type:'song',songIndex:data.songIndex,expanded:false,selectedVerses:[]};
         }
+        scheduleItems.push(item);renderSchedule({animateInitial:true});
+        try{await ipcRenderer.invoke('update-settings',{schedule:scheduleItems});}
+        catch(error){const i=scheduleItems.indexOf(item);if(i>=0)scheduleItems.splice(i,1);renderSchedule();throw error;}
+        await pushBrowserRemoteState();
         break;
-
-      case 'ADD_SONG_TO_SCHEDULE':
-        if (typeof data.songIndex === 'number' && allSongs[data.songIndex]) {
-          addSongToSchedule(data.songIndex);
-        } else {
-          console.warn('[remote] ADD_SONG_TO_SCHEDULE missing or invalid songIndex:', data);
-        }
-        break;
-
+      }
       case 'GO_LIVE_SCHEDULE_ITEM':
+        if(!Number.isInteger(data.scheduleIndex)||!scheduleItems[data.scheduleIndex])throw Error('Schedule item unavailable');
+        if(data.expected&&JSON.stringify(buildRelayAllScheduleItems()[data.scheduleIndex])!==JSON.stringify(data.expected))throw Error('Schedule changed; select the item again');
         if (typeof data.scheduleIndex === 'number') {
           const schedItem = scheduleItems[data.scheduleIndex];
           if (schedItem) {
@@ -11743,32 +11781,44 @@ async function executeRemoteCommand({ deviceId, deviceName, command, data={}, re
                 }
               }
               selectedSongVerseIndex = targetVerseIndex;
-              if (!liveMode) await toggleLive(true);
-              await updateLiveFromSongVerse(selectedSongVerseIndex);
+              await displayRemoteSongVerse({songIndex:schedItem.songIndex,verseIndex:targetVerseIndex});
+            } else if(schedItem.type==='media'){
+              const media=allMedia[schedItem.mediaIndex];if(!media)throw Error('Media not found');await displayMediaOnLive(media);
+            } else {throw Error('Unsupported schedule item');
             }
           }
         }
+        currentLiveScheduleIndex=data.scheduleIndex;renderSchedule();
         await pushBrowserRemoteState();
         break;
 
-      case 'REORDER_SCHEDULE':
-        if (typeof data.from === 'number' && typeof data.to === 'number' &&
-            data.from >= 0 && data.to >= 0 &&
-            data.from < scheduleItems.length && data.to < scheduleItems.length &&
-            data.from !== data.to) {
-          const moved = scheduleItems.splice(data.from, 1)[0];
-          scheduleItems.splice(data.to, 0, moved);
-          renderSchedule();
-          saveScheduleToSettings();
-        }
+      case 'REORDER_SCHEDULE': {
+        const {from,to,expected}=data;
+        if(!Number.isInteger(from)||!Number.isInteger(to)||from<0||to<0||from>=scheduleItems.length||to>=scheduleItems.length)throw Error('Invalid schedule position');
+        const identity=buildRelayAllScheduleItems().map(({index,...item})=>item);
+        if(expected&&JSON.stringify(identity)!==JSON.stringify(expected))throw Error('Schedule changed on another device; try again');
+        if(from===to)break;
+        const previous=scheduleItems.slice(),liveItem=scheduleItems[currentLiveScheduleIndex];
+        const moved=scheduleItems.splice(from,1)[0];scheduleItems.splice(to,0,moved);
+        if(liveItem)currentLiveScheduleIndex=scheduleItems.indexOf(liveItem);
+        renderSchedule();
+        try{await ipcRenderer.invoke('update-settings',{schedule:scheduleItems});}
+        catch(err){scheduleItems=previous;if(liveItem)currentLiveScheduleIndex=previous.indexOf(liveItem);renderSchedule();throw err;}
+        await pushBrowserRemoteState();
         break;
-
-      case 'DELETE_SCHEDULE_ITEM':
-        if (typeof data.scheduleIndex === 'number' && data.scheduleIndex >= 0 && data.scheduleIndex < scheduleItems.length) {
-          deleteScheduleItem(data.scheduleIndex);
-        }
-        break;
-
+      }
+      case 'DELETE_SCHEDULE_ITEM': {
+        const i=data.scheduleIndex;
+        if(!Number.isInteger(i)||!scheduleItems[i])throw Error('Schedule item unavailable');
+        if(data.expected&&JSON.stringify(buildRelayAllScheduleItems()[i])!==JSON.stringify(data.expected))throw Error('Schedule changed; select the item again');
+        const previous=scheduleItems.slice(),liveItem=scheduleItems[currentLiveScheduleIndex],previousIndex=currentLiveScheduleIndex;
+        scheduleItems.splice(i,1);
+        if(liveItem)currentLiveScheduleIndex=scheduleItems.includes(liveItem)?scheduleItems.indexOf(liveItem):null;
+        renderSchedule();
+        try{await ipcRenderer.invoke('update-settings',{schedule:scheduleItems});}
+        catch(err){scheduleItems=previous;currentLiveScheduleIndex=previousIndex;renderSchedule();throw err;}
+        await pushBrowserRemoteState();break;
+      }
       case 'CLEAR_SCHEDULE':
         if (scheduleItems.length) {
           scheduleItems = [];
@@ -11793,6 +11843,82 @@ async function executeRemoteCommand({ deviceId, deviceName, command, data={}, re
         if (typeof window.onToggleLowerThird === 'function') window.onToggleLowerThird();
         break;
 
+      case 'LIST_SECONDARY_BIBLES': {
+        const base=path.join(await ipcRenderer.invoke('get-user-data-path'),'bibles');
+        const options=fs.existsSync(base)?fs.readdirSync(base,{withFileTypes:true}).filter(e=>e.isDirectory()&&e.name!==currentBibleFile?.replace(/\.json$/,'')&&fs.existsSync(path.join(base,e.name,'bible.json'))).map(e=>e.name):[];
+        if(requestId)ipcRenderer.send('remote-command-result',{requestId,result:{options}});return;
+      }
+      case 'SET_SECONDARY_BIBLE': {
+        if(typeof data.id!=='string'||!data.id||data.id==='.'||data.id==='..'||/[\\/:]/.test(data.id))throw Error('Invalid translation');
+        await loadSecondaryBible(data.id);
+        if(!dualTranslationEnabled||secondaryBibleFile!==data.id||!secondaryVerseMap.size)throw Error('Translation could not be loaded');
+        await pushBrowserRemoteState();break;
+      }
+      case 'TOGGLE_DUAL_BIBLE':
+        if(!dualTranslationEnabled&&!secondaryVerseMap.size)throw Error('Select a secondary translation first');
+        await handleToggleDual();await pushBrowserRemoteState();break;
+      case 'SELECT_MEDIA':
+      case 'DISPLAY_MEDIA':
+      case 'SELECT_PRESENTATION_SLIDE':
+      case 'DISPLAY_PRESENTATION_SLIDE': {
+        const media=Number.isInteger(data.index)&&allMedia[data.index];
+        if(!media||(media.name||media.title||media.type)!==data.name)throw Error('Media changed; select it again');
+        const slide=data.slide??0;
+        if(media.type==='PRESENTATION'&&(!Number.isInteger(slide)||slide<0||slide>=media.slides.length))throw Error('Invalid slide');
+        switchTab('media');selectedMediaIndex=data.index;renderMediaGrid();
+        if(command==='DISPLAY_MEDIA'||command==='DISPLAY_PRESENTATION_SLIDE'){
+          if(media.type==='PRESENTATION')await presentationRuntime.goLive(media,slide,0);else await displayMediaOnLive(media);
+        }else if(media.type==='PRESENTATION')presentationRuntime.showPreview(media,slide);else displayMediaOnPreview(media);
+        await pushBrowserRemoteState();break;
+      }
+      case 'ADVANCE_PRESENTATION': {
+        const live=presentationRuntime?.live;if(!live||![-1,1].includes(data.direction))throw Error('No live presentation or invalid direction');
+        const next=require('./lib/presentationSlides').nextPosition(live.media,live.index,live.step,data.direction===1);
+        await presentationRuntime.goLive(live.media,next.index,next.step);await pushBrowserRemoteState();break;
+      }
+      case 'MEDIA_UPLOAD_BEGIN':
+      case 'MEDIA_UPLOAD_CHUNK':
+      case 'MEDIA_UPLOAD_COMMIT':
+      case 'MEDIA_UPLOAD_ABORT': {
+        const upload=require('./lib/remoteMediaUpload');
+        let result;
+        if(command==='MEDIA_UPLOAD_BEGIN')result=upload.begin(deviceId,path.join(await ipcRenderer.invoke('get-user-data-path'),'media'),data);
+        else if(command==='MEDIA_UPLOAD_CHUNK')result=upload.chunk(deviceId,data);
+        else if(command==='MEDIA_UPLOAD_ABORT')upload.abort(deviceId,data);
+        else {const m=upload.commit(deviceId,data);m.size=formatFileSize(m.bytes);delete m.bytes;allMedia.push(m);try{await saveMedia(true);}catch(err){allMedia.pop();try{fs.unlinkSync(m.path)}catch(_){}throw err;}renderMediaGrid();await pushBrowserRemoteState();}
+        if(requestId)ipcRenderer.send('remote-command-result',{requestId,result});return;
+      }
+      case 'LIST_AUDIO_OUTPUTS': {
+        const devices=await navigator.mediaDevices.enumerateDevices(),settings=await ipcRenderer.invoke('load-settings');
+        const outputs=[{id:'default',label:'System Default'},...devices.filter(d=>d.kind==='audiooutput'&&d.deviceId&&d.deviceId!=='default').map((d,i)=>({id:d.deviceId,label:d.label||'Audio Output '+(i+1)}))];
+        if(requestId)ipcRenderer.send('remote-command-result',{requestId,result:{outputs,selected:settings.audioOutputDeviceId||'default'}});return;
+      }
+      case 'CONTROL_VIDEO': {
+        const v=window._liveVideoElement;if(!remoteVideoState())throw Error('No live video');
+        if(data.action==='audio-output'){const id=data.value;const devices=await navigator.mediaDevices.enumerateDevices();if(id!=='default'&&!devices.some(d=>d.kind==='audiooutput'&&d.deviceId===id))throw Error('Unknown audio output');if(typeof v.setSinkId==='function')await v.setSinkId(id);await ipcRenderer.invoke('update-settings',{audioOutputDeviceId:id});ipcRenderer.send('video-live-control',{action:'audio-output',deviceId:id});await pushBrowserRemoteState();break;}else if(data.action==='toggle'){if(v.paused)await v.play();else v.pause();}
+        else if(data.action==='seek'&&Number.isFinite(data.value)&&data.value>=0&&data.value<=v.duration)v.currentTime=data.value;
+        else if(data.action==='rate'&&[.25,.5,.75,1,1.5,2,4].includes(data.value))v.playbackRate=data.value;
+        else throw Error('Invalid video command');
+        ipcRenderer.send('video-live-control',{action:'sync',paused:v.paused,currentTime:v.currentTime,playbackRate:v.playbackRate});
+        await pushBrowserRemoteState();break;
+      }
+      case 'CONTROL_WEBSITE': {
+        if(!_websiteIsLive)throw Error('No live website');
+        const w=document.getElementById('website-live-webview');
+        if(data.action==='back'&&w.canGoBack())w.goBack();
+        else if(data.action==='forward'&&w.canGoForward())w.goForward();
+        else if(data.action==='reload')w.reload();
+        else if(data.action==='navigate'){const url=new URL(data.url);if(!['http:','https:'].includes(url.protocol))throw Error('Unsupported URL');await w.loadURL(url.href);}
+        else throw Error('Navigation unavailable');
+        await pushBrowserRemoteState();break;
+      }
+      case 'UPDATE_TRANSITION': {
+        const {direction,type,duration}=data;
+        if(!['fade-in','fade-out'].includes(direction)||!['fade','slide-left','slide-right','slide-up','slide-down'].includes(type)||!Number.isFinite(duration)||duration<.1||duration>10)throw Error('Invalid transition');
+        const next={...transitionSettings,[direction]:{type,duration}};
+        await ipcRenderer.invoke('update-settings',{transitions:next});
+        transitionSettings=next;await pushBrowserRemoteState();break;
+      }
       case 'UPDATE_STYLES':
         if (data && data.previewStyles && typeof data.previewStyles === 'object') {
           previewStyles = { ...data.previewStyles };

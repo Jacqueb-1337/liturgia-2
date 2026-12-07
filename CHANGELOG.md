@@ -1,5 +1,13 @@
 # Changelog
 
+## 6.1.40 - 2026-12-07
+
+- feat: overhaul Browser Remote with compact presenter controls, media uploads, authentication and responsive layouts.
+- feat: add Stream quick controls, scenes, mixer, monitoring and broadcast actions when connected to Worship.
+- fix: unify floating-button popover layering and reversible morph animations.
+- fix: upgrade Electron to 45.6.1, update native rebuild tooling and preserve EasyWorship file imports.
+- test: cover remote protocol, media uploads, menu morphs and mixer overflow.
+
 ## 6.1.39 - 2026-12-05
 
 - fix: import legacy EasyWorship Paradox Songs.DB and Songs.MB databases directly, with clearer missing-file errors.

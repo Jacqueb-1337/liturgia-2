@@ -48,29 +48,30 @@
       <div class="button-row"><button id="login-submit" class="button primary">Sign in</button></div>
     </section>
     <div id="remote-app" class="app hidden">
-      <nav class="nav card" id="nav"><button data-page="live" class="active" data-feature="live">Live</button><button data-page="verses" data-feature="verses">Verses</button><button data-page="songs" data-feature="songs">Songs</button><button data-page="schedule" data-feature="schedule">Schedule</button><button class="mobile-more-button" data-mobile-menu type="button">More</button><button data-page="bible" data-feature="bible">Bible</button><button data-page="settings" data-feature="settings">Settings</button><button data-page="accounts" data-feature="accounts">Account</button></nav>
+      <nav class="nav card" id="nav"><button data-page="live" class="active" data-feature="live">Live</button><button data-page="verses" data-feature="verses">Verses</button><button data-page="songs" data-feature="songs">Songs</button><button data-page="schedule" data-feature="schedule"><span class="schedule-nav-label">Schedule</span></button><button class="mobile-more-button" data-mobile-menu type="button">More</button><button data-page="bible" data-feature="bible">Bible</button><button data-page="settings" data-feature="settings">Settings</button><button data-page="accounts" data-feature="accounts">Account</button></nav>
       <div class="mobile-quick-controls" aria-label="Live controls"><button class="button good" data-command="GO_LIVE" type="button">Go live</button><button class="button" data-command="CLEAR_LIVE" type="button">Clear</button><button class="button danger" data-command="BLACK_SCREEN" type="button">Black</button></div>
       <main>
         <section id="page-live" class="page active"><div class="live-slide-navigation"><button type="button" data-live-direction="-1" class="button" disabled>Previous slide</button><button type="button" data-live-direction="1" class="button primary" disabled>Next slide</button></div><div class="page-title remote-compact-title"><h1>Live display</h1><span class="status-pill">Live workspace</span></div><div class="desktop-stage"><aside class="schedule-pane"><div class="schedule-pane-header"><strong>Schedule</strong></div><div id="wide-schedule-list" class="desktop-schedule-list"></div></aside><div class="desktop-splitter" aria-hidden="true"></div><div class="slide-panes"><section class="slide-pane preview-pane"><div class="slide-pane-label">Preview</div><div class="slide-canvas"><div id="preview-kicker" class="live-kicker">Preview</div><div id="preview-title" class="live-title">Nothing selected</div><div id="preview-text" class="live-text">Choose a verse, song, or schedule item.</div></div></section><div class="desktop-splitter" aria-hidden="true"></div><section class="slide-pane live-pane"><div class="slide-pane-label">Live <span id="live-status" class="status-pill">Waiting for state</span></div><div class="slide-canvas"><div id="live-kicker" class="live-kicker">Live display</div><div id="live-title" class="live-title">Nothing is live</div><div id="live-text" class="live-text">Select a verse, song, or schedule item to send it live.</div></div></section></div></div><div class="remote-control-strip"><div id="live-controls" class="controls"><button class="button good" data-command="GO_LIVE">Go live</button><button class="button" data-command="CLEAR_LIVE">Clear</button><button class="button danger" data-command="BLACK_SCREEN">Black screen</button></div><div class="state-row"><span>Schedule</span><strong id="live-schedule">—</strong></div><div class="state-row"><span>Connected as</span><strong id="live-user">—</strong></div></div></section>
-        <section id="page-verses" class="page"><div class="page-title"><h1>Verses</h1></div><div class="panel card"><div class="mobile-reference"><input id="mobile-verse-reference" autocomplete="off" placeholder="Find a verse, e.g. John 3:16"><button id="mobile-verse-find" class="button primary" type="button">Find</button></div><div class="three-col"><div><label for="verse-book">Book</label><select id="verse-book"></select></div><div><label for="verse-chapter">Chapter</label><input id="verse-chapter" type="number" min="1" value="1"></div><div><label for="verse-start">Verse / end</label><div style="display:flex;gap:6px"><input id="verse-start" type="number" min="1" value="1"><input id="verse-end" type="number" min="1" placeholder="End"></div></div></div><div class="button-row" id="verse-actions"><button class="button" id="verse-select">Preview selection</button><button class="button good" id="verse-live">Send live</button><button class="button ghost" id="verse-add-schedule">Add to schedule</button><button class="button ghost" data-command="PREV_VERSE">Previous</button><button class="button ghost" data-command="NEXT_VERSE">Next</button></div><div id="mobile-verse-results" class="mobile-verse-results" aria-live="polite"></div></div></section>
-        <section id="page-songs" class="page"><div class="page-title"><h1>Songs</h1><span id="song-count" class="status-pill">0 songs</span></div><div class="panel card"><div class="toolbar"><input id="song-search" placeholder="Search songs or authors"><button id="song-refresh" class="button ghost">Refresh</button><button id="song-import" class="button ghost">Import</button><input id="song-import-file" class="hidden" type="file" accept=".json,.litsong,application/json"><button id="song-add" class="button primary">Add song</button></div><div class="songs-workspace"><div id="song-list" class="list"></div><div><div id="song-detail" class="song-detail hidden"><h2 id="song-title"></h2><div id="song-author" class="muted"></div><div id="song-sections" class="section-pills"></div><div id="song-actions" class="button-row"></div><div id="song-lyrics" class="song-lyrics"></div></div><div id="song-editor" class="song-editor hidden"><div class="page-title"><h2 id="song-editor-heading">New song</h2><button id="song-editor-close" class="button small ghost">Close</button></div><div class="two-col"><div><label for="song-editor-title">Title</label><input id="song-editor-title" maxlength="240" placeholder="Song title"></div><div><label for="song-editor-author">Author</label><input id="song-editor-author" maxlength="240" placeholder="Author (optional)"></div></div><div class="two-col"><div><label for="song-editor-hymnal">Hymnal</label><input id="song-editor-hymnal" maxlength="160" placeholder="Hymnal (optional)"></div><div><label for="song-editor-page">Page</label><input id="song-editor-page" type="number" min="1" placeholder="#"></div></div><label for="song-editor-lyrics">Lyrics and sections</label><textarea id="song-editor-lyrics" rows="16" placeholder="[Verse 1]\nLyrics…\n\n[Chorus]\nLyrics…"></textarea><p class="muted" style="font-size:.84rem">Use a blank line between sections. Put [Chorus], {Bridge}, or (Tag) alone on the first line to name a section. **bold** and *italics* are preserved.</p><div id="song-editor-actions" class="button-row"><button id="song-editor-save" class="button primary">Save song</button><button id="song-editor-delete" class="button danger">Delete song</button></div><div id="song-editor-status" class="muted" style="margin-top:8px"></div></div></div></div></div></section>
-        <section id="page-schedule" class="page"><div class="page-title"><h1>Schedule</h1><span id="schedule-count" class="status-pill">0 items</span></div><div class="panel card"><div id="schedule-actions" class="button-row"><button class="button ghost" data-command="PREV_SCHEDULE_ITEM">Previous item</button><button class="button ghost" data-command="NEXT_SCHEDULE_ITEM">Next item</button></div><div style="height:10px"></div><div id="schedule-list" class="list"></div></div></section>
+        <section id="page-verses" class="page"><div class="page-title"><h1>Verses</h1></div><div class="panel card"><div class="scripture-toolbar"><div class="mobile-reference"><input id="mobile-verse-reference" autocomplete="off" placeholder="Find a verse, e.g. John 3:16"><button id="mobile-verse-find" class="button primary" type="button">Find</button></div><div class="three-col legacy-verse-picker"><div><label for="verse-book">Book</label><select id="verse-book"></select></div><div><label for="verse-chapter">Chapter</label><input id="verse-chapter" type="number" min="1" value="1"></div><div><label for="verse-start">Verse / end</label><div style="display:flex;gap:6px"><input id="verse-start" type="number" min="1" value="1"><input id="verse-end" type="number" min="1" placeholder="End"></div></div></div><div class="button-row" id="verse-actions"><button class="button" id="verse-select">Preview</button><button class="button good" id="verse-live">Live</button><button class="button ghost" id="verse-add-schedule">+ Schedule</button><button class="button ghost" data-command="PREV_VERSE">Previous</button><button class="button ghost" data-command="NEXT_VERSE">Next</button></div><div id="scripture-search-hint" class="muted" aria-live="polite"></div></div><div id="mobile-verse-results" class="mobile-verse-results" aria-live="polite"></div></div></section>
+        <section id="page-songs" class="page"><div class="page-title"><h1>Songs</h1><span id="song-count" class="status-pill">0 songs</span></div><div class="panel card"><div class="toolbar"><input id="song-search" placeholder="Search songs or authors"><button id="song-refresh" class="button ghost">Refresh</button><button id="song-import" class="button ghost">Import</button><input id="song-import-file" class="hidden" type="file" accept=".json,.litsong,application/json"><button id="song-add" class="button primary">Add song</button></div><div class="songs-workspace"><div id="song-list" class="list"></div><div><div id="song-detail" class="song-detail hidden"><div class="song-detail-toolbar"><button id="song-back" class="button ghost" type="button">Back to songs</button><h2 id="song-title"></h2><div id="song-author" class="muted"></div><div id="song-sections" class="section-pills"></div><div id="song-actions" class="button-row"></div></div><div id="song-lyrics" class="song-lyrics"></div></div><div id="song-editor" class="song-editor hidden"><div class="page-title"><h2 id="song-editor-heading">New song</h2><button id="song-editor-close" class="button small ghost">Close</button></div><div class="two-col"><div><label for="song-editor-title">Title</label><input id="song-editor-title" maxlength="240" placeholder="Song title"></div><div><label for="song-editor-author">Author</label><input id="song-editor-author" maxlength="240" placeholder="Author (optional)"></div></div><div class="two-col"><div><label for="song-editor-hymnal">Hymnal</label><input id="song-editor-hymnal" maxlength="160" placeholder="Hymnal (optional)"></div><div><label for="song-editor-page">Page</label><input id="song-editor-page" type="number" min="1" placeholder="#"></div></div><label for="song-editor-lyrics">Lyrics and sections</label><textarea id="song-editor-lyrics" rows="16" placeholder="[Verse 1]\nLyrics…\n\n[Chorus]\nLyrics…"></textarea><p class="muted" style="font-size:.84rem">Use a blank line between sections. Put [Chorus], {Bridge}, or (Tag) alone on the first line to name a section. **bold** and *italics* are preserved.</p><div id="song-editor-actions" class="button-row"><button id="song-editor-save" class="button primary">Save song</button><button id="song-editor-delete" class="button danger">Delete song</button></div><div id="song-editor-status" class="muted" style="margin-top:8px"></div></div></div></div></div></section>
+        <section id="page-schedule" class="page"><div class="page-title"><h1>Schedule</h1><span id="schedule-count" class="status-pill">0 items</span></div><div class="panel card"><span id="schedule-sync" role="status"></span><div id="schedule-actions" class="button-row"><button class="button ghost" data-command="PREV_SCHEDULE_ITEM">Previous item</button><button class="button ghost" data-command="NEXT_SCHEDULE_ITEM">Next item</button></div><div style="height:10px"></div><div id="schedule-list" class="list"></div></div></section>
         <section id="page-bible" class="page"><div class="page-title"><h1>Bible translation</h1></div><div class="panel card"><p class="muted">Choose among the Bible translations already installed on this Liturgia computer.</p><label for="bible-version">Installed translation</label><select id="bible-version"></select><div id="bible-actions" class="button-row"><button class="button primary" id="bible-apply">Use this translation</button></div></div></section>
         <section id="page-settings" class="page"><div class="page-title"><h1>Liturgia settings</h1></div><div class="panel card"><p class="muted">Settings open on the Liturgia computer so changes remain visible to the operator at the display.</p><div id="settings-actions" class="button-row"><button class="button primary" data-command="OPEN_SETTINGS">Open settings on PC</button></div></div></section>
         <section id="page-accounts" class="page"><div class="page-title"><h1>Account access</h1></div><div class="panel card"><p id="account-remote-status" class="muted">Loading account access…</p><div id="account-delegate-actions" class="toolbar"><input id="account-delegate-email-remote" type="email" placeholder="delegate@example.com"><button id="account-add-delegate-remote" class="button primary">Add delegated email</button></div><div id="account-remote-list" class="list"></div><div id="account-role-editor" class="account-role hidden"><h2 id="account-role-editor-title">Edit role</h2><label for="account-role-select">Role</label><select id="account-role-select"><option value="admin">Admin</option><option value="moderator">Moderator</option><option value="operator">Operator</option><option value="guest">Guest</option></select><div id="account-permissions" class="account-permissions"></div><div class="button-row"><button id="account-role-save" class="button primary">Save role</button><button id="account-role-cancel" class="button ghost">Cancel</button></div></div></div></section>
       </main>
       <div id="mobile-canvas-dock" class="mobile-canvas-dock" aria-label="Presentation canvases">
-        <button type="button" class="mobile-canvas-thumb" data-mobile-canvas="preview" aria-label="Expand preview canvas" aria-expanded="false"><span>Preview</span><canvas id="mobile-preview-canvas"></canvas></button>
-        <button type="button" class="mobile-canvas-thumb" data-mobile-canvas="live" aria-label="Expand live canvas" aria-expanded="false"><span>Live</span><canvas id="mobile-live-canvas"></canvas></button>
+        <div class="mobile-canvas-slot" data-canvas-slot="preview"><button type="button" class="mobile-canvas-thumb" data-mobile-canvas="preview" aria-label="Expand preview canvas" aria-expanded="false"><span>Preview</span><canvas id="mobile-preview-canvas"></canvas></button></div>
+        <div class="mobile-canvas-slot" data-canvas-slot="live"><button type="button" class="mobile-canvas-thumb" data-mobile-canvas="live" aria-label="Expand live canvas" aria-expanded="false"><span>Live</span><canvas id="mobile-live-canvas"></canvas></button></div>
       </div>
     </div>
     <div id="mobile-overflow" class="mobile-overflow hidden" role="dialog" aria-modal="true" aria-label="More Liturgia controls"><div class="mobile-overflow-sheet"><div class="mobile-overflow-handle" aria-hidden="true"></div><div class="mobile-overflow-title"><strong>More controls</strong><button id="mobile-overflow-close" class="button small ghost" type="button">Close</button></div><div class="mobile-overflow-actions"><button data-page="bible" data-feature="bible" type="button">Bible translation</button><button data-page="settings" data-feature="settings" type="button">Liturgia settings</button><button data-page="accounts" data-feature="accounts" type="button">Account access</button></div></div></div>
   </div>
   <section id="presenter-view" class="hidden" aria-label="Presenter mode">
-    <header><strong>Presenter mode</strong><span id="presenter-connection" role="status"></span><button type="button" id="presenter-exit" class="button ghost">Workspace</button></header>
-    <div class="presenter-content"><p id="presenter-reference"></p><div id="presenter-lyrics">Nothing is live</div><p id="presenter-upcoming"></p></div>
+    <header><strong>Presenter mode</strong><span id="presenter-connection" role="status"></span><button type="button" id="presenter-schedule" class="button ghost">Schedule</button><button type="button" id="presenter-exit" class="button ghost">Workspace</button></header>
+    <dialog id="presenter-schedule-picker"><div class="presenter-schedule-header"><strong>Schedule</strong><button id="presenter-schedule-close" class="button ghost">Close</button></div><div id="presenter-schedule-list"></div></dialog><div class="presenter-content"><p id="presenter-reference"></p><div id="presenter-lyrics">Nothing is live</div><p id="presenter-upcoming"></p></div>
     <footer><button type="button" data-live-direction="-1" class="button" disabled>Previous</button><button type="button" data-live-direction="1" class="button primary" disabled>Next</button></footer>
   </section>
+  <script src="/searchBox.js"></script>
   <script>
     const STORE = { deviceId: 'liturgia-remote-device-id', session: 'liturgia-remote-session', displayName: 'liturgia-remote-device-name' };
     const FEATURES = ['live','verses','songs','bible','schedule','settings','accounts'];
@@ -84,7 +85,7 @@
     const setConnection = (connected, message) => { el('connection-dot').classList.toggle('on', connected); el('connection-text').textContent = message; };
     const message = (text, error = false) => { const box = el('auth-message'); box.textContent = text; box.className = 'notice' + (error ? ' error' : ''); box.classList.remove('hidden'); };
     const deviceName = () => localStorage.getItem(STORE.displayName) || (navigator.userAgent.includes('Mobile') ? 'Mobile browser' : 'Browser remote');
-    let authenticated=false,commandSerial=0; const pendingCommands=new Map();
+    let authenticated=false,commandSerial=0,revokedOpen=false; const pendingCommands=new Map();
     function remoteNotice(text) {
       let box=el('remote-command-notice');
       if(!box){box=document.createElement('div');box.id='remote-command-notice';box.setAttribute('role','status');document.body.append(box);}
@@ -94,37 +95,125 @@
       if(!socket||socket.readyState!==WebSocket.OPEN)return false;
       try{socket.send(JSON.stringify(payload));return true;}catch(_){return false;}
     }
-    function settleCommand(id,error) {
-      const pending=pendingCommands.get(id);if(!pending)return;clearTimeout(pending.timer);pendingCommands.delete(id);
-      if(error)remoteNotice(pending.command+': '+error);
+    function settleCommand(id,error,result) {
+      const pending=pendingCommands.get(id);if(!pending)return;clearTimeout(pending.timer);pendingCommands.delete(id);finishScheduleTransfer(id,error);finishLiveTransfer(id,error);
+      if(error)remoteNotice(pending.command+': '+error);pending.onResult?.(error,result);
     }
-    function command(command,data={}) {
-      if(!authenticated){remoteNotice('Not connected. Reconnect before sending commands.');return;}
+    let previewPending=null,previewSerial=0;
+    function cachedPreview(command,data){
+      if(data.goLive)return null;
+      if(command==='SELECT_SONG'||command==='SELECT_SONG_VERSE'){
+        const song=(state.allSongs||[]).find(x=>x.index===data.songIndex);
+        const index=command==='SELECT_SONG'?0:data.verseIndex;
+        const parts=(song?.lyrics||[]).flatMap(x=>String(x.text||'').split(/\n\n+/).map(text=>({section:x.section,text})));
+        if(parts[index])return {songs:[{title:song.title,author:song.author,songIndex:song.index,lyricIndex:index,...parts[index]}],bible:[]};
+      }
+      if(command==='SELECT_VERSE'){
+        const rows=scriptureRows.length?scriptureRows:state.verseResults||[],end=Number(data.verseEnd)||Number(data.verse),texts=[];
+        for(let n=Number(data.verse);n<=end&&texts.length<200;n++){
+          const row=rows.find(v=>v.key===data.book+' '+data.chapter+':'+n);if(!row)return null;texts.push(row.text);
+        }
+        if(texts.length)return {songs:[],bible:[{book:data.book,chapter:data.chapter,startVerse:data.verse,endVerse:end,text:texts.join('\n')}]};
+      }
+      return null;
+    }
+    const scheduleTransfers=new Set();
+    let scheduleTransferFailed=false,scheduleIconTimer=0,scheduleIconState='';
+    const reducedMotion=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function scheduleMotionTarget(){
+      const nav=document.querySelector('.nav button[data-page="schedule"]');
+      if(nav?.getBoundingClientRect().width)return nav;
+      return el('desktop-shell')?.contentDocument?.getElementById('schedule-header')||null;
+    }
+    function animateOperator(node,frames,options={}){
+      if(!node||reducedMotion())return;
+      try{return node.animate(frames,{duration:220,easing:'cubic-bezier(.2,.8,.2,1)',...options});}catch(_){}
+    }
+    function updateScheduleIcon(mode=scheduleIconState){
+      scheduleIconState=mode;const target=scheduleMotionTarget();if(!target)return;
+      let icon=target.querySelector(':scope > .schedule-transfer-icon');
+      if(!icon){icon=target.ownerDocument.createElement('span');icon.className='schedule-transfer-icon';icon.setAttribute('role','status');target.append(icon);}
+      if(target.matches(".nav button")){target.classList.toggle("schedule-has-status",!!mode);icon.hidden=false;if(!mode){icon.setAttribute("aria-hidden","true");return;}icon.removeAttribute("aria-hidden");}else icon.hidden=!mode;icon.dataset.status=mode;
+      if(target.ownerDocument!==document&&!target.ownerDocument.getElementById('transfer-motion-style')){const style=target.ownerDocument.createElement('style');style.id='transfer-motion-style';style.textContent='.schedule-transfer-icon{display:inline-grid;position:relative;place-items:center;color:#f6a33a;width:20px;height:20px}.schedule-transfer-icon[hidden]{visibility:hidden}.schedule-transfer-icon svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2}.schedule-transfer-icon b{position:absolute;font-size:9px}.schedule-transfer-icon[data-status=pending] svg{animation:spin 2.2s linear infinite}.schedule-transfer-icon[data-status=done]{color:#50cb8b}.schedule-transfer-icon[data-status=error]{color:#f08080}@keyframes spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.schedule-transfer-icon svg{animation:none!important}}';target.ownerDocument.head.append(style);}const count=scheduleTransfers.size;
+      icon.setAttribute('aria-label',mode==='pending'?count+' additions pending':mode==='done'?'Schedule updated':mode==='error'?'Schedule update failed':'');
+      icon.innerHTML=mode==='pending'?'<svg viewBox="0 0 24 24"><path d="M20 9a8 8 0 1 0-1 9M20 3v6h-6"/></svg>':mode==='done'?'<svg viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></svg>':mode==='error'?'<svg viewBox="0 0 24 24"><path d="M12 5v9m0 4h.01"/></svg>':'';
+      if(count>1&&mode==='pending'){const b=target.ownerDocument.createElement('b');b.textContent=count>9?'9+':count;icon.append(b);}
+    }
+    function beginScheduleTransfer(id){
+      if(!scheduleTransfers.size)scheduleTransferFailed=false;
+      clearTimeout(scheduleIconTimer);scheduleTransfers.add(id);updateScheduleIcon('pending');
+    }
+    function finishScheduleTransfer(id,error){
+      if(!scheduleTransfers.delete(id))return;
+      if(error)scheduleTransferFailed=true;
+      if(scheduleTransfers.size){updateScheduleIcon('pending');return;}
+      updateScheduleIcon(scheduleTransferFailed?'error':'done');
+      scheduleIconTimer=setTimeout(()=>updateScheduleIcon(''),1100);
+    }
+    function flyToSchedule(command,data){
+      if(reducedMotion())return;
+      const target=scheduleMotionTarget(),origin=command==='ADD_TO_SCHEDULE'?(document.querySelector('.scripture-row:has(.selected)')||el('verse-add-schedule')):el('song-title');
+      if(!target||target.ownerDocument!==document)return;
+      let r=origin?.getBoundingClientRect();const t=target.getBoundingClientRect();if(!r?.width||r.bottom<0||r.top>innerHeight)r=(command==='ADD_TO_SCHEDULE'?el('verse-add-schedule'):document.activeElement)?.getBoundingClientRect();if(!r?.width)return;
+      const ghost=document.createElement('div');ghost.className='schedule-flight';
+      ghost.textContent=command==='ADD_TO_SCHEDULE'?data.book+' '+data.chapter+':'+data.verse:(state.allSongs||[]).find(x=>x.index===data.songIndex)?.title||'Song';
+      if(command==='ADD_TO_SCHEDULE'){if(data.verseEnd&&data.verseEnd!==data.verse)ghost.textContent+='-'+data.verseEnd;const text=scriptureRows.filter(v=>{const ref=parseMobileReference(v.key);return ref?.book===data.book&&ref.chapter===data.chapter&&ref.verse>=data.verse&&ref.verse<=(data.verseEnd||data.verse);}).map(v=>v.text).join(' ');if(text){const excerpt=document.createElement('small');excerpt.textContent=text;ghost.append(excerpt);}}ghost.setAttribute('aria-hidden','true');Object.assign(ghost.style,{left:r.left+'px',top:r.top+'px',width:Math.min(Math.max(r.width,120),280)+'px'});document.body.append(ghost);
+      const g=ghost.getBoundingClientRect(),x=t.left+t.width/2-g.left-g.width/2,y=t.top+t.height/2-g.top-g.height/2;
+      const anim=animateOperator(ghost,[{transform:'none'},{transform:'translateY(-14px) scale(1.045)',offset:.22},{transform:'translate('+x+'px,'+y+'px) scale(.1)',opacity:0}],{duration:620});
+      if(anim)anim.finished.then(()=>{ghost.remove();animateOperator(target,[{transform:'scale(1)'},{transform:'scale(.94)'},{transform:'scale(1.04)'},{transform:'none'}],{duration:290});},()=>ghost.remove());else ghost.remove();
+    }
+    const liveTransfers=new Set();let liveTransferFailed=false,liveIconTimer=0,liveIconState='';
+    function changesLive(cmd,data){return ['GO_LIVE','SET_LIVE_MODE','CLEAR_LIVE','BLACK_SCREEN','DISPLAY_SONG_VERSE','GO_LIVE_SCHEDULE_ITEM','NAVIGATE_LIVE_SLIDE','NEXT_SCHEDULE_ITEM','PREV_SCHEDULE_ITEM','DISPLAY_MEDIA','DISPLAY_PRESENTATION_SLIDE','ADVANCE_PRESENTATION','CONTROL_VIDEO','CONTROL_WEBSITE'].includes(cmd)||cmd==='SELECT_VERSE'&&data.goLive===true;}
+    function updateLiveIcon(mode=liveIconState){
+      liveIconState=mode;
+      const mobile=document.querySelector('[data-mobile-canvas="live"]'),doc=el('desktop-shell')?.contentDocument;const targets=[mobile,doc?.getElementById('slide-live')].filter(Boolean);for(const target of targets){if(target.ownerDocument!==document&&!doc.getElementById('live-transfer-style')){const style=doc.createElement('style');style.id='live-transfer-style';style.textContent='.live-transfer-icon{position:absolute;bottom:8px;right:8px;z-index:8;display:grid;place-items:center;width:24px;height:24px;background:#151a23e8;border-radius:7px;color:#f6a33a;pointer-events:none}.live-transfer-icon[hidden]{display:none}.live-transfer-icon svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.live-transfer-icon b{position:absolute;font-size:9px;background:#151a23}.live-transfer-icon[data-status=pending] svg{animation:liveSpin 2.2s linear infinite}.live-transfer-icon[data-status=done]{color:#50cb8b;animation:liveCheck .32s both}.live-transfer-icon[data-status=error]{color:#f08080}@keyframes liveSpin{to{transform:rotate(360deg)}}@keyframes liveCheck{from{transform:scale(.4);opacity:0}70%{transform:scale(1.15)}to{transform:none;opacity:1}}@media(prefers-reduced-motion:reduce){.live-transfer-icon,.live-transfer-icon svg{animation:none!important}}';doc.head.append(style);}
+      if(!target)return;
+      let icon=target.querySelector('.live-transfer-icon');
+      if(!icon){icon=target.ownerDocument.createElement('span');icon.className='schedule-transfer-icon live-transfer-icon';icon.setAttribute('role','status');target.append(icon);}
+      if(icon.dataset.status===mode&&icon.dataset.count===String(liveTransfers.size))continue;
+      icon.dataset.status=mode;icon.dataset.count=String(liveTransfers.size);icon.hidden=!mode;
+      icon.setAttribute('aria-label',mode==='pending'?'Live update pending':mode==='done'?'Live update confirmed':mode==='error'?'Live update failed':'');
+      icon.innerHTML=mode==='pending'?'<svg viewBox="0 0 24 24"><path d="M20 9a8 8 0 1 0-1 9M20 3v6h-6"/></svg>':mode==='done'?'<svg viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></svg>':mode==='error'?'<svg viewBox="0 0 24 24"><path d="M12 5v9m0 4h.01"/></svg>':'';
+      if(mode==='pending'&&liveTransfers.size>1){const b=target.ownerDocument.createElement('b');b.textContent=liveTransfers.size>9?'9+':liveTransfers.size;icon.append(b);}}
+    }
+    function beginLiveTransfer(id){
+      if(!liveTransfers.size)liveTransferFailed=false;
+      clearTimeout(liveIconTimer);liveTransfers.add(id);updateLiveIcon('pending');
+    }
+    function finishLiveTransfer(id,error){
+      if(!liveTransfers.delete(id))return;
+      if(error)liveTransferFailed=true;
+      if(liveTransfers.size){updateLiveIcon('pending');return;}
+      updateLiveIcon(liveTransferFailed?'error':'done');
+      liveIconTimer=setTimeout(()=>updateLiveIcon(''),1100);
+    }
+    function command(command,data={},onResult) {
+      if(!authenticated){remoteNotice('Not connected. Reconnect before sending commands.');onResult?.('Disconnected');return;}
       const commandId=Date.now()*1000+(++commandSerial%1000);
-      if(!send({type:'COMMAND',command,data,commandId})){remoteNotice('Connection lost. Command not sent.');return;}
+      if(!send({type:'COMMAND',command,data,commandId})){remoteNotice('Connection lost. Command not sent.');onResult?.('Disconnected');return;}
       const timer=setTimeout(()=>settleCommand(commandId,'No confirmation from Worship'),12000);
-      pendingCommands.set(commandId,{command,timer});
+      const fields=cachedPreview(command,data);if(fields){const serial=++previewSerial,done=onResult;previewPending={fields,serial};onResult=(error,result)=>{if(previewPending?.serial===serial){previewPending=null;render();}done?.(error,result);};}pendingCommands.set(commandId,{command,timer,onResult});if(changesLive(command,data))beginLiveTransfer(commandId);if(command==="ADD_TO_SCHEDULE"||command==="ADD_SONG_TO_SCHEDULE"){beginScheduleTransfer(commandId);flyToSchedule(command,data);}if(fields)render();return commandId;
     }
     function showAuth(mode) { authenticated=false;el('presenter-view').classList.add('hidden'); el('remote-app').classList.add('hidden'); el('auth-card').classList.remove('hidden'); el('credential-fields').classList.toggle('hidden', mode !== 'credentials'); el('liturgia-fields').classList.toggle('hidden', mode !== 'liturgia'); el('auth-title').textContent = mode === 'credentials' ? 'Sign in with your local role' : 'Sign in with Liturgia'; el('auth-copy').textContent = mode === 'credentials' ? 'Use the username and password created in Liturgia’s Browser Remote settings.' : 'Use a persistent Liturgia device token for the same account as this computer.'; }
     function applyPermissions(next) { permissions = next || {}; FEATURES.forEach((feature) => { document.querySelectorAll(`[data-feature="${feature}"]`).forEach((button) => button.classList.toggle('hidden', !can(feature))); }); document.querySelectorAll('[data-command]').forEach((button) => { const map={GO_LIVE:canGrant('presentation.goLiveVerses')||canGrant('presentation.goLiveSongs'),CLEAR_LIVE:canGrant('presentation.clear'),BLACK_SCREEN:canGrant('presentation.black'),PREV_VERSE:canGrant('verses.select'),NEXT_VERSE:canGrant('verses.select'),PREV_SCHEDULE_ITEM:canGrant('schedule.goLive'),NEXT_SCHEDULE_ITEM:canGrant('schedule.goLive'),OPEN_SETTINGS:canGrant('settings.open')}; if (button.dataset.command in map) button.disabled=!map[button.dataset.command]; }); el('verse-select').disabled=!canGrant('verses.select');el('verse-live').disabled=!canGrant('presentation.goLiveVerses');el('verse-add-schedule').disabled=!canGrant('schedule.edit'); el('song-search').disabled = !canGrant('songs.view'); el('song-add').disabled = !canGrant('songs.edit'); el('song-import').disabled = !canGrant('songs.edit'); el('song-editor-save').disabled = !canGrant('songs.edit'); el('song-editor-delete').disabled = !canGrant('songs.edit'); el('account-delegate-email-remote').disabled=!canGrant('accounts.manageDelegates');el('account-add-delegate-remote').disabled=!canGrant('accounts.manageDelegates'); if(!canGrant('songs.edit'))hideSongEditor(); el('bible-version').disabled = !canGrant('bible.view'); el('bible-apply').disabled = !canGrant('bible.changeTranslation'); const first = FEATURES.find((feature) => can(feature)); if (first && !can(document.querySelector('.nav button.active')?.dataset.feature || 'live')) openPage(first); }
-    function openPage(page) { if (!can(page)) return; el('mobile-overflow').classList.add('hidden'); document.querySelectorAll('.page').forEach((node)=>node.classList.remove('active')); document.querySelectorAll('.nav button').forEach((node)=>node.classList.toggle('active',node.dataset.page===page)); el('page-'+page).classList.add('active'); if(page==='accounts')command('ACCOUNT_GET'); }
+    function openPage(page) { if (!can(page)) return; el('mobile-overflow').classList.add('hidden'); document.querySelectorAll('.page').forEach((node)=>node.classList.remove('active')); document.querySelectorAll('.nav button').forEach((node)=>node.classList.toggle('active',node.dataset.page===page)); el('page-'+page).classList.add('active');animateOperator(el('page-'+page),[{opacity:.65,transform:'translateY(5px)'},{opacity:1,transform:'none'}]);updateScheduleIcon();if(page!=='verses')document.querySelector('#remote-app>main').scrollTop=0; mobileCanvasExpanded=null;requestAnimationFrame(()=>{renderLive();renderMobileCanvasDock();}); if(page==='verses')requestAnimationFrame(()=>{if(!scriptureRows.length)browseScripture(parseMobileReference(el('mobile-verse-reference').value));else scrollToScriptureSelection();});if(page==='accounts')command('ACCOUNT_GET'); }
     let retryDelay=700,connecting=false,heartbeat=null,lastMessage=0;
     function retry(){clearTimeout(reconnectTimer);reconnectTimer=setTimeout(()=>{reconnectTimer=null;connect();},retryDelay);retryDelay=Math.min(8000,retryDelay*1.7);}
     async function boot(){if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('/remote-service-worker.js').catch(()=>{});await connect();heartbeat=setInterval(()=>{if(socket?.readyState===WebSocket.OPEN){if(Date.now()-lastMessage>30000)socket.close();else send({type:'PING'});}else if(!connecting&&!reconnectTimer)connect();},10000);window.addEventListener('online',connect);document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(socket?.readyState===WebSocket.OPEN&&Date.now()-lastMessage>30000)socket.close();else connect();}});}
     async function connect(){
-      if(connecting||socket&&[WebSocket.OPEN,WebSocket.CONNECTING].includes(socket.readyState))return;
+      if(revokedOpen||connecting||socket&&[WebSocket.OPEN,WebSocket.CONNECTING].includes(socket.readyState))return;
       clearTimeout(reconnectTimer);reconnectTimer=null;connecting=true;authenticated=false;setConnection(false,'Connecting...');
       try{
         const response=await fetch('/discover',{cache:'no-store',signal:AbortSignal.timeout(5000)});
         if(!response.ok)throw Error('Server unavailable');remoteInfo=await response.json();
         const scheme=location.protocol==='https:'?'wss':'ws',ws=new WebSocket(scheme+'://'+location.hostname+':'+remoteInfo.wsPort);socket=ws;
-        ws.onopen=()=>{lastMessage=Date.now();send({type:'PAIR_REQUEST',clientType:'browser',deviceId,deviceName:deviceName(),sessionToken:localStorage.getItem(STORE.session)||null});};
+        ws.onopen=()=>{lastMessage=Date.now();send({type:'PAIR_REQUEST',clientType:'browser',deviceId,deviceName:deviceName(),sessionToken:localStorage.getItem(STORE.session+':'+(remoteInfo?.browserAccess||'liturgia'))||localStorage.getItem(STORE.session)||null});};
         ws.onmessage=e=>{if(socket!==ws)return;lastMessage=Date.now();try{handle(JSON.parse(e.data));}catch(err){console.error(err);}};
         ws.onclose=()=>{if(socket!==ws)return;authenticated=false;setConnection(false,'Reconnecting...');remoteNotice('Disconnected. Reconnecting to Worship...');renderLiveNavigation();for(const id of pendingCommands.keys())settleCommand(id,'Connection lost; result unknown');retry();};
         ws.onerror=()=>ws.close();
       }catch(_){setConnection(false,'Server unavailable; retrying');retry();}finally{connecting=false;}
     }
-    function authenticate() { const mode = remoteInfo && remoteInfo.browserAccess || 'liturgia'; const payload = { type:'AUTHENTICATE', clientType:'browser', deviceId, deviceName:deviceName(), sessionToken:localStorage.getItem(STORE.session)||null }; if (mode === 'credentials') { payload.username=el('login-user').value.trim(); payload.password=el('login-password').value; } else { payload.token=el('login-token').value.trim(); } send(payload); }
+    function authenticate() { const mode = remoteInfo && remoteInfo.browserAccess || 'liturgia'; const payload = { type:'AUTHENTICATE', clientType:'browser', deviceId, deviceName:deviceName(), sessionToken:localStorage.getItem(STORE.session+':'+(remoteInfo?.browserAccess||'liturgia'))||localStorage.getItem(STORE.session)||null }; if (mode === 'credentials') { payload.username=el('login-user').value.trim(); payload.password=el('login-password').value; } else { payload.token=el('login-token').value.trim(); } send(payload); }
     async function sendMagicLink() { const email = prompt('Email address for the Liturgia sign-in link:'); if (!email) return; message('Sending sign-in link…'); try { const body=new URLSearchParams({email,source:'web'}); const response=await fetch('https://jacqueb.me/liturgia/auth/magic-link.php',{method:'POST',body}); const result=await response.json(); message(result && result.ok ? 'Sign-in email sent. Copy the persistent device token from the email and paste it above.' : 'Could not send the sign-in email.', !(result&&result.ok)); } catch (_) { message('Could not reach Liturgia sign-in.',true); } }
     function handle(msg) {
       if (msg.type === 'AUTH_REQUIRED') {
@@ -138,7 +227,7 @@
       }
       if (msg.type === 'AUTHENTICATED') {
         authenticated=true;retryDelay=700;setConnection(true,'Connected');renderLiveNavigation();
-        if (msg.sessionToken) localStorage.setItem(STORE.session, msg.sessionToken);
+        if(msg.sessionToken){localStorage.setItem(STORE.session+':'+msg.access,msg.sessionToken);localStorage.removeItem(STORE.session);}
         state = {};
         grants = msg.grants || {};
         permissions = msg.permissions || {};
@@ -168,16 +257,16 @@
         render();
         return;
       }
-      if(msg.type==='COMMAND_ACK'||msg.type==='COMMAND_ERROR'||msg.type==='ERROR'){settleCommand(msg.commandId,msg.error);return;}
+      if(msg.type==='COMMAND_ACK'||msg.type==='COMMAND_ERROR'||msg.type==='ERROR'){settleCommand(msg.commandId,msg.error,msg.result);return;}
       if (msg.type === 'FORBIDDEN') {
         settleCommand(msg.commandId,'Permission denied: '+msg.feature);
         return;
       }
-      if (msg.type === 'REVOKED') { authenticated=false;
-        localStorage.removeItem(STORE.session);
+      if (msg.type === 'REVOKED') { authenticated=false;revokedOpen=remoteInfo?.browserAccess==='open';
+        localStorage.removeItem(STORE.session);for(const mode of ['liturgia','credentials','open'])localStorage.removeItem(STORE.session+':'+mode);
         state = {};
         showAuth((remoteInfo && remoteInfo.browserAccess) || 'liturgia');
-        message('This device was revoked.', true);
+        message(revokedOpen?'This session was revoked. Refresh to request a new session.':'This device was revoked. Sign in again.', true);
       }
     }
     function renderPresentationModes() {
@@ -186,22 +275,40 @@
       document.querySelectorAll('[data-command="BLACK_SCREEN"]').forEach((button) => button.classList.toggle('active', !!modes.black));
       document.querySelectorAll('[data-command="GO_LIVE"]').forEach((button) => button.classList.toggle('active', !!modes.live && !modes.clear && !modes.black));
     }
+    let presenterPending=null,presenterSequence=0;
+    function songParts(song){const item=(state.allSongs||[]).find(x=>x.index===song.songIndex)||(state.allSongs||[]).find(x=>x.title===song.title&&(!song.author||x.author===song.author));return {item,parts:(item?.lyrics||[]).flatMap(x=>String(x.text||'').split(/\n\n+/).map(text=>({section:x.section,text})))};}
     function navigateLive(direction) {
-      const contentType=(state.songs||[]).length?'song':(state.bible||[]).length?'verse':null;
-      if(!contentType){remoteNotice('No live song or verse');return;}
-      command('NAVIGATE_LIVE_SLIDE',{direction,contentType});
-    }
-    function renderPresenter(){
-      const view=el('presenter-view'),song=(state.songs||[])[0],verse=(state.bible||[])[0];
+      const current=presenterPending?.fields||state,song=current.songs?.[0],verse=current.bible?.[0];
+      if(!song&&!verse){remoteNotice('No live song or verse');return;}
+      let fields,cmd,data;
+      if(song){const {item,parts}=songParts(song),i=song.lyricIndex+direction;if(item&&parts[i]){fields={songs:[{...song,...parts[i],lyricIndex:i,songIndex:item.index}],bible:[]};cmd='DISPLAY_SONG_VERSE';data={songIndex:item.index,verseIndex:i};}}
+      else{const cache=state.presenterVerses||[],key=verse.book+' '+verse.chapter+':'+(direction<0?verse.startVerse:verse.endVerse||verse.startVerse),i=cache.findIndex(v=>v.key===key),next=i>=0?cache[i+direction]:null,ref=next&&parseMobileReference(next.key);if(ref){fields={bible:[{...ref,startVerse:ref.verse,endVerse:ref.verse,text:next.text}],songs:[]};cmd='SELECT_VERSE';data={...ref,goLive:true};}}
+      if(!fields){command('NAVIGATE_LIVE_SLIDE',{direction,contentType:song?'song':'verse'});return;}
+      const sequence=++presenterSequence;presenterPending={fields,sequence};renderPresenter();
+      command(cmd,data,()=>{if(presenterPending?.sequence===sequence){presenterPending=null;renderPresenter();}});
+    }    function renderPresenter(){
+      el('presenter-schedule').hidden=!canGrant('schedule.view')||!canGrant('schedule.goLive');if(el('presenter-schedule-picker').open)renderPresenterSchedule();
+      const current=presenterPending?.fields||state,view=el('presenter-view'),song=(current.songs||[])[0],verse=(current.bible||[])[0];
       if(!canGrant('presentation.view'))view.classList.add('hidden');
-      el('presenter-connection').textContent=authenticated?'Connected':'Reconnecting...';
+      el('presenter-connection').textContent=authenticated?(presenterPending?'Syncing slide...':'Connected'):'Reconnecting...';
       el('presenter-reference').textContent=song?[song.title,song.section].filter(Boolean).join(' / '):verse?verse.book+' '+verse.chapter+':'+verse.startVerse:'Live presentation';
       el('presenter-lyrics').textContent=song?.text||verse?.text||'Nothing is live';
       let upcoming='';
       if(song&&Number.isInteger(song.lyricIndex)){const item=(state.allSongs||[]).find(x=>x.index===song.songIndex)||(state.allSongs||[]).find(x=>x.title===song.title&&(!song.author||x.author===song.author));const parts=(item?.lyrics||[]).flatMap(x=>String(x.text||'').split(/\n\n+/));upcoming=parts[song.lyricIndex+1]||'';}
-      el('presenter-upcoming').textContent=upcoming?'Up next: '+upcoming:'';
+      if(verse){const cache=state.presenterVerses||[],i=cache.findIndex(v=>v.key===verse.book+' '+verse.chapter+':'+(verse.endVerse||verse.startVerse));if(i>=0)upcoming=cache[i+1]?.text||'';}el('presenter-upcoming').textContent=upcoming?'Up next: '+upcoming:'';
     }
-    function openPresenter(){if(authenticated&&canGrant('presentation.view')){el('presenter-view').classList.remove('hidden');renderPresenter();}}
+    function renderPresenterSchedule(){
+      const list=el('presenter-schedule-list');list.replaceChildren();
+      for(const item of state.allScheduleItems||[]){
+        const b=document.createElement('button');b.className='button';b.type='button';b.textContent=(item.index+1)+'. '+item.label;
+        b.disabled=!authenticated||!canGrant('schedule.goLive')||!!schedulePending;
+        b.onclick=()=>{el('presenter-schedule-picker').close();command('GO_LIVE_SCHEDULE_ITEM',{scheduleIndex:item.index,expected:item},error=>{if(!error)renderPresenter();});};list.append(b);
+      }
+      if(!list.children.length)list.textContent='No schedule items';
+    }
+    el('presenter-schedule').onclick=()=>{renderPresenterSchedule();el('presenter-schedule-picker').showModal();};
+    el('presenter-schedule-close').onclick=()=>el('presenter-schedule-picker').close();
+    function openPresenter(){if(authenticated&&canGrant('presentation.view')){el('presenter-view').classList.remove('hidden');animateOperator(el('presenter-view'),[{opacity:0,transform:'scale(.985)'},{opacity:1,transform:'none'}]);renderPresenter();}}
     el('presenter-open').onclick=openPresenter;
     el('presenter-exit').onclick=()=>el('presenter-view').classList.add('hidden');
     function renderLiveNavigation(){
@@ -211,24 +318,132 @@
       document.querySelectorAll('[data-live-direction]').forEach(b=>b.disabled=!allowed);renderPresenter();
     }
     function render() { renderLiveNavigation(); renderLive(); renderPresentationModes(); renderMobileCanvasDock(); renderBooks(); renderVerseResults(); renderSongs(); renderSchedule(); renderBible(); }
-    function renderLive() { const bible=(state.bible||[])[0],song=(state.songs||[])[0]; const schedule=state.scheduling||{}; let kicker='Live display',title='Nothing is live',body='Select a verse, song, or schedule item to send it live.'; if (song) { kicker=song.section||'Song';title=song.title||'Song';body=song.text||''; } else if (bible) { kicker=`${bible.book||''} ${bible.chapter||''}:${bible.startVerse||''}`;title=bible.text||'Bible verse';body=''; } ['preview','live'].forEach((pane) => { el(`${pane}-kicker`).textContent=kicker; el(`${pane}-title`).textContent=title; el(`${pane}-text`).textContent=body; }); el('live-status').textContent=state.lastUpdated?'Live state synced':'Waiting for state';el('live-schedule').textContent=schedule.hasSchedule?`${schedule.currentItem===null?'—':schedule.currentItem+1} / ${schedule.totalItems}`:'No schedule'; }
-    let mobileCanvasExpanded = null;
+    function renderLive() {
+      const schedule=state.scheduling||{},snapshots=state.remoteCanvases||{};
+      for(const kind of ['preview','live']){
+        const fields=kind==='preview'?(previewPending?.fields||state.preview):state;
+        const description=describeMobileCanvas(fields,kind==='preview'?'Preview':'Live display');
+        const title=el(kind+'-title'),text=el(kind+'-text'),kicker=el(kind+'-kicker');
+        title.textContent=description.title;text.textContent=description.body;kicker.textContent=description.kicker;
+        const frame=title.closest('.slide-canvas');
+        if(frame){let canvas=frame.querySelector('canvas.remote-inline-canvas');if(!canvas){canvas=document.createElement('canvas');canvas.className='remote-inline-canvas';frame.append(canvas);}
+          const snapshot=kind==='preview'&&previewPending?null:snapshots[kind];frame.classList.toggle('has-snapshot',!!snapshot);
+          if(snapshot)drawMobileCanvas(canvas,snapshot,description);
+        }
+      }
+      el('live-status').textContent=state.lastUpdated?'Synced':'Waiting for state';
+      el('live-schedule').textContent=schedule.hasSchedule?(schedule.currentItem==null?'—':schedule.currentItem+1)+' / '+schedule.totalItems:'No schedule';
+    }
+    let mobileCanvasExpanded = null, mobileSongSlide=0, mobileSongDetailOpen=false, songLibraryScroll=0, pendingScriptureScroll=null;
     function describeMobileCanvas(fields, emptyLabel) { const bible=(fields?.bible||[])[0],song=(fields?.songs||[])[0]; if(song)return { kicker:song.section||'Song', title:song.title||'Song', body:song.text||'' }; if(bible)return { kicker:`${bible.book||''} ${bible.chapter||''}:${bible.startVerse||''}`, title:bible.text||'Bible verse', body:'' }; return { kicker:emptyLabel, title:emptyLabel==='Preview'?'Nothing selected':'Nothing is live', body:'' }; }
     function drawMobileCanvas(canvas, snapshot, content) { if(!canvas)return; const rect=canvas.getBoundingClientRect(), scale=window.devicePixelRatio||1, width=Math.max(1,Math.round(rect.width*scale)), height=Math.max(1,Math.round(rect.height*scale)); if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;} const ctx=canvas.getContext('2d'); const drawFallback=()=>{ctx.setTransform(scale,0,0,scale,0,0);ctx.fillStyle='#000';ctx.fillRect(0,0,rect.width,rect.height);ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='700 11px sans-serif';ctx.fillText(content.kicker||'',rect.width/2,Math.max(18,rect.height*.18));ctx.font=`700 ${Math.max(13,Math.min(26,rect.width/13))}px sans-serif`;const words=String(content.title||'').split(/\s+/);let line='',y=rect.height*.5;for(const word of words){const next=`${line} ${word}`.trim();if(ctx.measureText(next).width>rect.width*.84&&line){ctx.fillText(line,rect.width/2,y);y+=Math.max(16,rect.width/13);line=word;}else line=next;}if(line)ctx.fillText(line,rect.width/2,y);}; if(!snapshot){delete canvas.dataset.snapshot;drawFallback();return;} if(canvas.dataset.snapshot===snapshot&&canvas.dataset.snapshotWidth===String(width)&&canvas.dataset.snapshotHeight===String(height))return;canvas.dataset.snapshot=snapshot;canvas.dataset.snapshotWidth=String(width);canvas.dataset.snapshotHeight=String(height);const image=new Image();image.onload=()=>{if(canvas.dataset.snapshot!==snapshot)return;ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#000';ctx.fillRect(0,0,width,height);const imageScale=Math.min(width/image.width,height/image.height),drawWidth=image.width*imageScale,drawHeight=image.height*imageScale;ctx.drawImage(image,(width-drawWidth)/2,(height-drawHeight)/2,drawWidth,drawHeight);};image.onerror=()=>{if(canvas.dataset.snapshot===snapshot){delete canvas.dataset.snapshot;drawFallback();}};image.src=snapshot; }
-    function renderMobileCanvasDock() { const dock=el('mobile-canvas-dock');if(!dock)return;const allowed=canGrant('presentation.view');dock.classList.toggle('hidden',!allowed);if(!allowed)return;const canvases=state.remoteCanvases||{};[['preview',state.preview,canvases.preview,'Preview'],['live',state,canvases.live,'Live display']].forEach(([kind,fields,snapshot,emptyLabel])=>{const button=dock.querySelector(`[data-mobile-canvas="${kind}"]`);if(!button)return;const expanded=mobileCanvasExpanded===kind;button.classList.toggle('expanded',expanded);button.setAttribute('aria-expanded',String(expanded));button.setAttribute('aria-label',`${expanded?'Minimize':'Expand'} ${kind} canvas`);drawMobileCanvas(button.querySelector('canvas'),snapshot,describeMobileCanvas(fields,emptyLabel));}); }
-    function toggleMobileCanvas(kind) { if(!canGrant('presentation.view'))return;mobileCanvasExpanded=mobileCanvasExpanded===kind?null:kind;renderMobileCanvasDock();setTimeout(renderMobileCanvasDock,210); }
+    function renderMobileCanvasDock() { const dock=el('mobile-canvas-dock');if(!dock)return;const allowed=canGrant('presentation.view');dock.classList.toggle('hidden',!allowed);if(!allowed)return;const canvases=state.remoteCanvases||{};[['preview',previewPending?.fields||state.preview,previewPending?null:canvases.preview,'Preview'],['live',state,canvases.live,'Live display']].forEach(([kind,fields,snapshot,emptyLabel])=>{const button=dock.querySelector(`[data-mobile-canvas="${kind}"]`);if(!button)return;const expanded=mobileCanvasExpanded===kind;button.classList.toggle('expanded',expanded);button.setAttribute('aria-expanded',String(expanded));button.setAttribute('aria-label',`${expanded?'Minimize':'Expand'} ${kind} canvas`);button.classList.toggle('preview-pending',kind==='preview'&&!!previewPending);const content=describeMobileCanvas(fields,emptyLabel);if(kind==='preview'&&previewPending){content.title=content.body||content.title;content.kicker='Preview · syncing';}drawMobileCanvas(button.querySelector('canvas'),snapshot,content);});updateLiveIcon(); }
+    function toggleMobileCanvas(kind) { if(!canGrant('presentation.view'))return;mobileCanvasExpanded=mobileCanvasExpanded===kind?null:kind;renderMobileCanvasDock();setTimeout(renderMobileCanvasDock,260); }
     function renderBooks() { const select=el('verse-book'),books=(state.verseMeta&&state.verseMeta.bookNames)||[]; const names=Array.isArray(books)?books:Object.values(books||{}); if (!names.length||select.dataset.ready===String(names.length))return;select.replaceChildren();names.forEach((name)=>{const option=document.createElement('option');option.value=name;option.textContent=name;select.appendChild(option)});select.dataset.ready=String(names.length); }
-    function parseMobileReference(value) { const match=String(value||'').trim().replace(/\s+/g,' ').match(/^(.+?)\s+(\d+)\s*:\s*(\d+)(?:\s*[-â€“]\s*(\d+))?$/); if(!match)return null;const normalize=(text)=>String(text).replace(/[^a-z0-9]/gi,'').toLowerCase();const requested=normalize(match[1]);const books=(state.verseMeta&&state.verseMeta.bookNames)||[];const names=Array.isArray(books)?books:Object.values(books||{});const book=names.find((name)=>normalize(name)===requested)||names.find((name)=>normalize(name).startsWith(requested));if(!book)return null;return{book,chapter:Number(match[2]),verse:Number(match[3]),verseEnd:match[4]?Number(match[4]):undefined}; }
-    function lookupMobileVerse() { const reference=parseMobileReference(el('mobile-verse-reference').value); if(!reference){message('Use a reference such as John 3:16.',true);return;}el('verse-book').value=reference.book;el('verse-chapter').value=String(reference.chapter);el('verse-start').value=String(reference.verse);el('verse-end').value=reference.verseEnd?String(reference.verseEnd):'';command('LOOKUP_VERSES',reference); }
-    function renderVerseResults() { const results=state.verseResults||[],list=el('mobile-verse-results');list.replaceChildren();if(!results.length)return;const heading=document.createElement('div');heading.className='mobile-results-heading';heading.textContent=`${results.length} verse${results.length===1?'':'s'} found`;list.appendChild(heading);results.forEach((verse)=>{const row=document.createElement('button');row.type='button';row.className='mobile-verse-result';row.innerHTML=`<strong></strong><span></span>`;row.querySelector('strong').textContent=verse.key||'Verse';row.querySelector('span').textContent=verse.text||'';const reference=parseMobileReference(verse.key);row.onclick=()=>{if(reference)command('SELECT_VERSE',reference)};row.ondblclick=()=>{if(reference)command('SELECT_VERSE',{...reference,goLive:true})};list.appendChild(row)}); }
+    function parseMobileReference(value) {
+      const books=state.verseMeta?.bookNames||[];
+      const parsed=parseReference(String(value||''),Array.isArray(books)?books:Object.values(books));
+      if(!parsed)return null;
+      return {book:parsed.book,chapter:parsed.chapter||1,verse:parsed.verse||1,verseEnd:parsed.verseEnd||undefined};
+    }
+    function setMobileVerseSelection(ref){
+      el('verse-book').value=ref.book;el('verse-chapter').value=ref.chapter;el('verse-start').value=ref.verse;el('verse-end').value=ref.verseEnd||'';
+      el('mobile-verse-reference').value=ref.book+' '+ref.chapter+':'+ref.verse+(ref.verseEnd?'-'+ref.verseEnd:'');
+    }
+    function lookupMobileVerse(){
+      const reference=parseMobileReference(el('mobile-verse-reference').value);
+      if(!reference){remoteNotice('Enter a book, chapter or verse');return;}
+      setMobileVerseSelection(reference);browseScripture(reference);
+    }
+    el('mobile-verse-reference').addEventListener('input',()=>{const ref=parseMobileReference(el('mobile-verse-reference').value);el('scripture-search-hint').textContent=ref?ref.book+' '+ref.chapter+':'+ref.verse:'Type a reference, e.g. 1ch 11 4';});
+    let scriptureRows=[],scriptureTotal=0,scriptureEpoch=0,scriptureLoading=false;
+    const scriptureKey=ref=>ref&&ref.book+' '+ref.chapter+':'+ref.verse;
+    function scrollToScriptureSelection(){
+      const key=scriptureKey(parseMobileReference(el('mobile-verse-reference').value));
+      const row=[...el('mobile-verse-results').children].find(x=>x.dataset.key===key);
+      if(row&&el('page-verses').classList.contains('active'))row.scrollIntoView({block:'center'});
+    }
+    function browseScripture(ref){
+      const key=scriptureKey(ref);
+      if(key&&scriptureRows.some(row=>row.key===key)){renderVerseResults();scrollToScriptureSelection();return;}
+      const epoch=++scriptureEpoch;scriptureLoading=true;
+      command('BROWSE_VERSES',key?{key}:{start:0},(err,result)=>{
+        if(epoch!==scriptureEpoch)return;scriptureLoading=false;if(err||!result)return;
+        scriptureRows=result.rows;scriptureTotal=result.total;el('mobile-verse-results').dataset.signature='';renderVerseResults();requestAnimationFrame(scrollToScriptureSelection);
+      });
+    }
+    const scriptureEstimate=112;
+    function loadScriptureEdge(direction){
+      if(scriptureLoading||!scriptureRows.length)return;
+      const first=scriptureRows[0].index,last=scriptureRows.at(-1).index;
+      if(direction<0&&first===0||direction>0&&last+1>=scriptureTotal)return;
+      const start=direction<0?Math.max(0,first-50):first+50;
+      fetchScriptureWindow(start);
+    }
+    function fetchScriptureWindow(start){
+      if(scriptureLoading)return;
+      const epoch=scriptureEpoch;scriptureLoading=true;
+      command('BROWSE_VERSES',{start:Math.max(0,Math.min(scriptureTotal-1,start))},(err,result)=>{
+        if(epoch!==scriptureEpoch)return;scriptureLoading=false;if(err||!result)return;
+        const main=document.querySelector('#remote-app>main'),list=el('mobile-verse-results'),top=main.getBoundingClientRect().top;
+        const anchor=[...list.querySelectorAll('.scripture-row')].find(r=>r.getBoundingClientRect().bottom>top);
+        const offset=anchor?.getBoundingClientRect().top,key=anchor?.dataset.key;
+        scriptureRows=result.rows;scriptureTotal=result.total;list.dataset.signature='';renderVerseResults();
+        const next=[...list.querySelectorAll('.scripture-row')].find(r=>r.dataset.key===key);
+        if(next&&offset!=null)main.scrollTop+=next.getBoundingClientRect().top-offset;
+      });
+    }
+    function renderVerseResults(){
+      const list=el('mobile-verse-results');
+      const sig=JSON.stringify([scriptureRows,el('verse-book').value,el('verse-chapter').value,el('verse-start').value,el('verse-end').value,grants]);
+      if(list.dataset.signature===sig)return;list.dataset.signature=sig;list.replaceChildren();
+      if(!canGrant('verses.view')){scriptureRows=[];scriptureTotal=0;return;}
+      if(!scriptureRows.length)return;
+      const spacer=count=>{const node=document.createElement('div');node.className='scripture-spacer';node.style.height=count*scriptureEstimate+'px';return node;};
+      list.append(spacer(scriptureRows[0].index));
+      for(const verse of scriptureRows)list.append(createScriptureRow(verse));
+      list.append(spacer(scriptureTotal-1-scriptureRows.at(-1).index));
+    }
+    function createScriptureRow(verse){
+      const ref=parseMobileReference(verse.key);
+      const row=document.createElement('div');row.className='scripture-row';row.dataset.key=verse.key;row.dataset.index=verse.index;
+      const pick=document.createElement('button');pick.className='mobile-verse-result';pick.type='button';
+      const title=document.createElement('strong');title.textContent=verse.key;const body=document.createElement('span');body.textContent=verse.text;pick.append(title,body);
+      if(!ref)return row;
+      pick.onclick=()=>{setMobileVerseSelection(ref);command('SELECT_VERSE',ref);renderVerseResults();};
+      pick.classList.toggle('selected',el('verse-book').value===ref.book&&Number(el('verse-chapter').value)===ref.chapter&&ref.verse>=Number(el('verse-start').value)&&ref.verse<=Number(el('verse-end').value||el('verse-start').value));
+      pick.disabled=!canGrant('verses.select');row.append(pick);return row;
+    }
+    let scriptureScrollFrame=0;
+    document.querySelector('#remote-app>main').addEventListener('scroll',()=>{
+      if(scriptureScrollFrame)return;
+      scriptureScrollFrame=requestAnimationFrame(()=>{
+        scriptureScrollFrame=0;if(!el('page-verses').classList.contains('active')||scriptureLoading||!scriptureRows.length)return;
+        const main=document.querySelector('#remote-app>main'),list=el('mobile-verse-results'),top=main.getBoundingClientRect().top+el('page-verses').querySelector('.scripture-toolbar').offsetHeight;
+        const first=list.querySelector('.scripture-row'),last=[...list.querySelectorAll('.scripture-row')].at(-1);
+        if(!first||!last)return;
+        if(first.getBoundingClientRect().top>top+main.clientHeight){fetchScriptureWindow(Math.max(0,Math.floor((top-list.getBoundingClientRect().top)/scriptureEstimate)-20));return;}
+        if(last.getBoundingClientRect().bottom<top){fetchScriptureWindow(Math.max(0,scriptureRows.at(-1).index+Math.floor((top-last.getBoundingClientRect().bottom)/scriptureEstimate)-20));return;}
+        if(first.getBoundingClientRect().top>top-500)loadScriptureEdge(-1);
+        else if(last.getBoundingClientRect().bottom<main.getBoundingClientRect().bottom+500)loadScriptureEdge(1);
+      });
+    },{passive:true});
+    function navigateScriptureSelection(direction){
+      const ref=parseMobileReference(el('mobile-verse-reference').value);
+      const refs=state.verseRefs||[],i=refs.findIndex(v=>v.key===scriptureKey(ref)),target=refs[i+direction];
+      if(i<0||!target)return;
+      const next=parseMobileReference(target.key);setMobileVerseSelection(next);browseScripture(next);command('SELECT_VERSE',next);
+    }
     function lyricsForEditor(song){return(song.lyrics||[]).map((section)=>`[${section.section||'Verse'}]\n${section.text||''}`).join('\n\n')}
     function showSongEditor(song=null){if(!canGrant('songs.edit'))return;el('song-editor').classList.remove('hidden');el('song-editor-heading').textContent=song?'Edit song':'New song';el('song-editor').dataset.index=song?String(song.index):'';el('song-editor-title').value=song?song.title||'':'';el('song-editor-author').value=song?song.author||'':'';el('song-editor-hymnal').value=song?song.hymnal||'':'';el('song-editor-page').value=song?song.page||'':'';el('song-editor-lyrics').value=song?lyricsForEditor(song):'';el('song-editor-delete').classList.toggle('hidden',!song);el('song-editor-status').textContent='';el('song-editor-title').focus()}
     function hideSongEditor(){el('song-editor').classList.add('hidden');el('song-editor-status').textContent=''}
     function showSongActions(song){const existing=document.getElementById('remote-song-actions-menu');if(existing)existing.remove();const menu=document.createElement('div');menu.id='remote-song-actions-menu';menu.className='remote-song-actions-menu';[['Edit song',()=>showSongEditor(song)],['Add to schedule',()=>command('ADD_SONG_TO_SCHEDULE',{songIndex:song.index})],['Delete song',()=>{if(confirm(`Delete ${song.title||'this song'}?`))command('DELETE_SONG',{songIndex:song.index})}]].forEach(([label,action])=>{const button=document.createElement('button');button.className='button ghost';button.textContent=label;button.disabled=label==='Add to schedule'?!canGrant('schedule.edit'):!canGrant('songs.edit');button.onclick=()=>{action();menu.remove()};menu.appendChild(button)});document.body.appendChild(menu);setTimeout(()=>document.addEventListener('pointerdown',(event)=>{if(!menu.contains(event.target))menu.remove()},{once:true}),0)}
-    function renderSongs() { const all=state.allSongs||[],query=el('song-search').value.trim().toLowerCase();const songs=all.filter((song)=>!query||`${song.title||''} ${song.author||''}`.toLowerCase().includes(query)).slice(0,150);el('song-count').textContent=`${all.length} songs`;const list=el('song-list');list.replaceChildren();if(!songs.length){const empty=document.createElement('div');empty.className='empty';empty.textContent=all.length?'No matching songs.':'Song access is unavailable.';list.appendChild(empty);return}songs.forEach((song)=>{const row=document.createElement('div');row.className='list-item'+(selectedSong===song.index?' selected':'');const details=document.createElement('div');const title=document.createElement('div');title.className='item-title';title.textContent=song.title||'Untitled';const author=document.createElement('div');author.className='item-meta';author.textContent=song.author||'';details.append(title,author);const button=document.createElement('button');button.className='button small';button.textContent='View';button.disabled=!canGrant('songs.view');button.onclick=()=>{selectedSong=song.index;if(canGrant('songs.view'))command('SELECT_SONG',{songIndex:song.index});renderSongs();renderSongDetail(song)};const more=document.createElement('button');more.className='button small ghost';more.textContent='⋯';more.title='Song actions';more.disabled=!(canGrant('songs.edit')||canGrant('schedule.edit'));more.onclick=(event)=>{event.stopPropagation();showSongActions(song)};row.append(details,button,more);list.appendChild(row)});const current=all.find((song)=>song.index===selectedSong);if(current)renderSongDetail(current); }
+    function renderSongs() { const all=state.allSongs||[],query=el('song-search').value.trim().toLowerCase();const songs=all.filter((song)=>!query||`${song.title||''} ${song.author||''}`.toLowerCase().includes(query));el('song-count').textContent=`${all.length} songs`;const list=el('song-list');const signature=JSON.stringify([songs,selectedSong,grants]);if(mobileSongDetailOpen){const current=all.find(song=>song.index===selectedSong);if(current)renderSongDetail(current);return;}if(list.dataset.signature===signature)return;list.dataset.signature=signature;list.replaceChildren();if(!songs.length){const empty=document.createElement('div');empty.className='empty';empty.textContent=all.length?'No matching songs.':'Song access is unavailable.';list.appendChild(empty);return}songs.forEach((song)=>{const row=document.createElement('div');row.className='list-item'+(selectedSong===song.index?' selected':'');const details=document.createElement('div');const title=document.createElement('div');title.className='item-title';title.textContent=song.title||'Untitled';const author=document.createElement('div');author.className='item-meta';author.textContent=song.author||'';details.append(title,author);const button=document.createElement('button');button.className='button small';button.textContent='View';button.disabled=!canGrant('songs.view');button.onclick=()=>{songLibraryScroll=document.querySelector('#remote-app>main').scrollTop;selectedSong=song.index;mobileSongSlide=0;mobileSongDetailOpen=true;renderSongDetail(song);document.querySelector('#remote-app>main').scrollTop=0;if(canGrant('songs.view'))command('SELECT_SONG',{songIndex:song.index})};const more=document.createElement('button');more.className='button small ghost';more.textContent='⋯';more.title='Song actions';more.disabled=!(canGrant('songs.edit')||canGrant('schedule.edit'));more.onclick=(event)=>{event.stopPropagation();showSongActions(song)};details.onclick=button.onclick;details.setAttribute('role','button');details.tabIndex=0;details.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();button.click()}};row.append(details,button,more);list.appendChild(row)});const current=all.find((song)=>song.index===selectedSong);if(current&&mobileSongDetailOpen)renderSongDetail(current); }
     function renderSongDetail(song){
-      el('song-detail').classList.remove('hidden');
+      if(!mobileSongDetailOpen)return;
+      if(el('song-detail').classList.contains('hidden'))animateOperator(el('song-detail'),[{opacity:0,transform:'translateX(10px)'},{opacity:1,transform:'none'}]);el('song-detail').classList.remove('hidden');el('page-songs').classList.add('song-detail-open');
       el('song-title').textContent=song.title||'Untitled';
+      const signature=JSON.stringify([song.index,song.lyrics,mobileSongSlide,grants]);if(el('song-detail').dataset.signature===signature)return;el('song-detail').dataset.signature=signature;
       el('song-author').textContent=song.author||'';
       const pills=el('song-sections'), actions=el('song-actions');
       pills.replaceChildren(); actions.replaceChildren(); el('song-lyrics').textContent='';
@@ -237,13 +452,21 @@
         pill.className='pill'; pill.textContent=section.section||`Section ${index+1}`;
         pill.disabled=!canGrant('presentation.goLiveSongs');
         const firstLyricIndex=lyricIndex;
-        pill.onclick=()=>command('DISPLAY_SONG_VERSE',{songIndex:song.index,verseIndex:firstLyricIndex});
+        pill.onclick=()=>{mobileSongSlide=firstLyricIndex;renderSongDetail(song);command('SELECT_SONG_VERSE',{songIndex:song.index,verseIndex:firstLyricIndex})};
         pills.appendChild(pill);
-        String(section.text||'').split(/\n\n+/).forEach((verse)=>{const currentLyricIndex=lyricIndex++;const content=document.createElement('button');content.className='song-verse';content.textContent=verse;content.disabled=!canGrant('songs.view');content.onclick=()=>command('SELECT_SONG_VERSE',{songIndex:song.index,verseIndex:currentLyricIndex});content.ondblclick=()=>{if(canGrant('presentation.goLiveSongs'))command('DISPLAY_SONG_VERSE',{songIndex:song.index,verseIndex:currentLyricIndex})};el('song-lyrics').appendChild(content)});
+        String(section.text||'').split(/\n\n+/).forEach((verse)=>{
+          const currentLyricIndex=lyricIndex++,row=document.createElement('div');
+          row.className='song-slide'+(mobileSongSlide===currentLyricIndex?' selected':'');
+          const content=document.createElement('button');content.className='song-verse';content.type='button';content.textContent=verse;content.disabled=!canGrant('songs.view');
+          content.onclick=()=>{mobileSongSlide=currentLyricIndex;renderSongDetail(song);command('SELECT_SONG_VERSE',{songIndex:song.index,verseIndex:currentLyricIndex});};
+          const go=document.createElement('button');go.className='button primary';go.type='button';go.textContent='Live';go.disabled=!canGrant('presentation.goLiveSongs');
+          go.onclick=()=>{mobileSongSlide=currentLyricIndex;renderSongDetail(song);command('DISPLAY_SONG_VERSE',{songIndex:song.index,verseIndex:currentLyricIndex});};
+          row.append(content,go);el('song-lyrics').appendChild(row);
+        });
       });
       const live=document.createElement('button');
       live.className='button good'; live.textContent='Send selected song live';
-      live.disabled=!canGrant('presentation.goLiveSongs'); live.onclick=()=>command('GO_LIVE',{contentType:'song'}); actions.appendChild(live);
+      live.disabled=!canGrant('presentation.goLiveSongs'); live.onclick=()=>command('DISPLAY_SONG_VERSE',{songIndex:song.index,verseIndex:mobileSongSlide}); actions.appendChild(live);
       const schedule=document.createElement('button');
       schedule.className='button ghost'; schedule.textContent='Add to schedule';
       schedule.disabled=!canGrant('schedule.edit'); schedule.onclick=()=>command('ADD_SONG_TO_SCHEDULE',{songIndex:song.index}); actions.appendChild(schedule);
@@ -256,9 +479,7 @@
         const first = (item.subItems || [])[0];
         const reference = first && parseMobileReference(first.label);
         if (!reference || !canGrant('verses.select')) return;
-        openPage('verses');
-        el('mobile-verse-reference').value = first.label || '';
-        command('LOOKUP_VERSES', reference);
+        setMobileVerseSelection(reference);browseScripture(reference);
         command('SELECT_VERSE', reference);
       } else if (item.type === 'song' && Number.isInteger(item.songIndex) && canGrant('songs.view')) {
         selectedSong = item.songIndex;
@@ -268,10 +489,54 @@
       }
     }
 
+    const mobileExpandedSchedule=new Set();
+    let schedulePending=null,scheduleDrag=null,scheduleSuppressClick=false;
+    function scheduleIdentity(items){return items.map(({index,...item})=>item);}
+    function submitScheduleOrder(from,to,items){
+      if(schedulePending||from===to||to<0||to>=items.length)return;
+      const reordered=items.slice();reordered.splice(to,0,reordered.splice(from,1)[0]);
+      schedulePending={items:reordered};render();
+      command('REORDER_SCHEDULE',{from,to,expected:scheduleIdentity(items)},()=>{schedulePending=null;render();});
+    }
+    function bindScheduleDrag(row,grip,index,items){
+      const start=e=>{
+        if(schedulePending||scheduleDrag||e.button!==0||e.target.closest('button')&&e.target!==grip)return;
+        const list=el('schedule-list'),r=row.getBoundingClientRect(),d={row,list,items,from:index,to:index,pointer:e.pointerId,x:e.clientX,y:e.clientY,r,active:false};scheduleDrag=d;
+        d.timer=setTimeout(()=>{if(scheduleDrag!==d)return;d.active=true;d.clone=row.cloneNode(true);d.clone.classList.add('schedule-drag-ghost');Object.assign(d.clone.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px'});document.body.append(d.clone);row.classList.add('schedule-drag-placeholder');try{row.setPointerCapture(d.pointer);}catch(_){}},e.target===grip?130:400);
+      };
+      row.addEventListener('pointerdown',start);
+      grip.addEventListener('keydown',e=>{if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();submitScheduleOrder(index,index+(e.key==='ArrowUp'?-1:1),items);}});
+    }
+    window.addEventListener('pointermove',e=>{
+      const d=scheduleDrag;if(!d||e.pointerId!==d.pointer)return;
+      if(!d.active){if(Math.hypot(e.clientX-d.x,e.clientY-d.y)>10){clearTimeout(d.timer);scheduleDrag=null;}return;}
+      e.preventDefault();d.clone.style.transform='translate3d('+(e.clientX-d.x)+'px,'+(e.clientY-d.y)+'px,0) scale(1.035)';
+      const rows=[...d.list.children],other=rows.filter(r=>r!==d.row),target=other.find(r=>e.clientY<r.getBoundingClientRect().top+r.offsetHeight/2);
+      const to=target?other.indexOf(target):other.length;if(to===d.to)return;
+      const before=new Map(rows.map(r=>[r,r.getBoundingClientRect().top]));
+      d.list.insertBefore(d.row,target||null);d.to=to;
+      if(!matchMedia('(prefers-reduced-motion: reduce)').matches)for(const r of other){const dy=before.get(r)-r.getBoundingClientRect().top;if(dy){r.getAnimations().forEach(a=>a.cancel());r.animate([{transform:'translateY('+dy+'px)'},{transform:'none'}],{duration:220,easing:'cubic-bezier(.2,.8,.2,1)'});}}
+    },{passive:false});
+    function finishScheduleDrag(e){const d=scheduleDrag;if(!d||e.pointerId!==d.pointer)return;clearTimeout(d.timer);scheduleDrag=null;d.clone?.remove();d.row.classList.remove('schedule-drag-placeholder');if(d.active){scheduleSuppressClick=true;setTimeout(()=>scheduleSuppressClick=false,350);el('schedule-list').dataset.signature='';if(e.type==='pointerup'&&d.from!==d.to)submitScheduleOrder(d.from,d.to,d.items);else renderSchedule();}}
+    window.addEventListener('pointerup',finishScheduleDrag);window.addEventListener('pointercancel',finishScheduleDrag);
+    let openScheduleSwipe=null;
+    function bindScheduleSwipe(wrapper,row,item){
+      const del=document.createElement('button');del.className='schedule-swipe-delete';del.textContent='Delete';del.disabled=true;
+      wrapper.prepend(del);let g=null,offset=0;
+      function settle(x){offset=x;row.style.transition=reducedMotion()?'none':'transform .28s cubic-bezier(.22,1,.36,1)';row.style.transform='translateX('+x+'px)';del.disabled=!x;}
+      const close=()=>{settle(0);if(openScheduleSwipe===close)openScheduleSwipe=null;};
+      del.onclick=()=>{if(schedulePending)return;close();command('DELETE_SCHEDULE_ITEM',{scheduleIndex:item.index,expected:item});};
+      row.onpointerdown=e=>{if(schedulePending||e.button!==0||e.target.closest('button'))return;if(openScheduleSwipe&&openScheduleSwipe!==close)openScheduleSwipe();g={id:e.pointerId,x:e.clientX,y:e.clientY,start:offset,active:false};};
+      row.onpointermove=e=>{if(!g||g.id!==e.pointerId)return;const dx=e.clientX-g.x,dy=e.clientY-g.y;if(!g.active){if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){g=null;return;}if(Math.abs(dx)<10||Math.abs(dx)<Math.abs(dy)*1.4||scheduleDrag?.active)return;g.active=true;if(scheduleDrag){clearTimeout(scheduleDrag.timer);scheduleDrag=null;}try{row.setPointerCapture(e.pointerId);}catch(_){}row.style.transition='none';}offset=Math.max(-90,Math.min(0,g.start+dx));row.style.transform='translateX('+offset+'px)';};
+      function end(e){const active=g?.active;g=null;if(!active)return;scheduleSuppressClick=true;setTimeout(()=>scheduleSuppressClick=false,350);if(e.type==='pointerup'&&offset<-38){settle(-84);openScheduleSwipe=close;}else close();}
+      row.onpointerup=end;row.onpointercancel=end;
+    }
     function renderSchedule() {
-      const items = state.allScheduleItems || [], list = el('schedule-list'), wide = el('wide-schedule-list');
-      el('schedule-count').textContent = `${items.length} items`;
-      list.replaceChildren();
+      const items = schedulePending?.items||state.allScheduleItems||[], list = el('schedule-list'), wide = el('wide-schedule-list');
+      if(scheduleDrag)return;
+      const signature=JSON.stringify([items,state.scheduling?.currentItem,!!schedulePending,[...mobileExpandedSchedule],grants]);if(list.dataset.signature===signature)return;list.dataset.signature=signature;
+      el('schedule-sync').textContent=schedulePending?'Reordering...':'';el('schedule-count').textContent = `${items.length} items`;
+      openScheduleSwipe=null;list.replaceChildren();
       wide.replaceChildren();
       if (!items.length) {
         const empty = document.createElement('div');
@@ -283,11 +548,11 @@
       }
       items.forEach((item, index) => {
         const row = document.createElement('div');
-        row.className = 'list-item';
+        row.className = 'list-item';const wrapper=document.createElement('div');wrapper.className='schedule-swipe-wrapper';wrapper.append(row);
         const head = document.createElement('div');
         head.className = 'schedule-head';
         head.tabIndex = 0;
-        head.onclick = () => navigateScheduleItem(item);
+        head.onclick = () => {if(!schedulePending&&!scheduleSuppressClick)navigateScheduleItem(item);};
         head.onkeydown = (event) => {
           if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
@@ -311,27 +576,30 @@
         const live = document.createElement('button');
         live.className = 'button small good';
         live.textContent = 'Live';
-        live.disabled = !canGrant('schedule.goLive');
+        live.disabled = !!schedulePending||!canGrant('schedule.goLive');
         live.onclick = (event) => {
           event.stopPropagation();
-          command('GO_LIVE_SCHEDULE_ITEM', { scheduleIndex: item.index });
+          command('GO_LIVE_SCHEDULE_ITEM', { scheduleIndex: item.index,expected:item });
         };
         actions.appendChild(live);
-        if (canGrant('schedule.edit')) {
-          [['↑', index - 1], ['↓', index + 1]].forEach(([label, to]) => {
-            const move = document.createElement('button');
-            move.className = 'button small ghost';
-            move.textContent = label;
-            move.disabled = to < 0 || to >= items.length;
-            move.onclick = (event) => {
-              event.stopPropagation();
-              command('REORDER_SCHEDULE', { from: index, to });
-            };
-            actions.appendChild(move);
-          });
+        if(canGrant('schedule.edit')){
+          const grip=document.createElement('button');grip.type='button';grip.className='schedule-grip button ghost';grip.textContent='☰';grip.setAttribute('aria-label','Drag to reorder '+item.label);
+          grip.disabled=!!schedulePending;actions.append(grip);bindScheduleDrag(wrapper,grip,index,items);bindScheduleSwipe(wrapper,row,item);
         }
         row.append(head, actions);
-        list.appendChild(row);
+        const groupKey=JSON.stringify([item.type,item.label,item.subItems,item.index]);
+        if((item.subItems||[]).length>1){
+          const toggle=document.createElement('button');toggle.className='button ghost schedule-expand';toggle.type='button';
+          const expanded=mobileExpandedSchedule.has(groupKey);toggle.textContent=expanded?'−':'+';toggle.setAttribute('aria-expanded',String(expanded));
+          toggle.onclick=()=>{if(expanded)mobileExpandedSchedule.delete(groupKey);else mobileExpandedSchedule.add(groupKey);renderSchedule();};
+          actions.prepend(toggle);
+          if(expanded){const sub=document.createElement('div');sub.className='schedule-subitems';item.subItems.forEach((entry,i)=>{
+            const line=document.createElement('div'),pick=document.createElement('button'),live=document.createElement('button');line.className='schedule-subitem';
+            pick.className='button ghost';pick.textContent=entry.label;pick.onclick=()=>{if(item.type==='verses')navigateScheduleItem({...item,subItems:[entry]});else navigateScheduleItem(item);};
+            live.className='button good';live.textContent='Live';live.disabled=!!schedulePending||!canGrant('schedule.goLive');live.onclick=()=>command('GO_LIVE_SCHEDULE_ITEM',{scheduleIndex:item.index,subItemIndex:i,expected:item});line.append(pick,live);sub.append(line);
+          });row.append(sub);}
+        }
+        list.appendChild(wrapper);
         const wideItem = document.createElement('button');
         wideItem.className = 'desktop-schedule-item' + ((state.scheduling || {}).currentItem === item.index ? ' active' : '');
         wideItem.textContent = `${index + 1}. ${item.label || 'Schedule item'}`;
@@ -344,7 +612,7 @@
     function showAccountRole(user){if(!canGrant('accounts.manageRoles')||user.isOwner)return;editingAccount=user;el('account-role-editor').classList.remove('hidden');el('account-role-editor-title').textContent=`Edit ${user.email}`;el('account-role-select').value=user.role||'guest';const box=el('account-permissions');box.replaceChildren();ACCOUNT_PERMISSIONS.forEach(([group,...entries])=>{const heading=document.createElement('h3');heading.textContent=group;box.appendChild(heading);entries.forEach(([key,label])=>{const name=document.createElement('label');name.textContent=label;name.htmlFor=`account-permission-${key}`;const select=document.createElement('select');select.id=`account-permission-${key}`;[['inherit','/ Unchanged (use role)'],['allow','✓ Allow'],['deny','× Deny']].forEach(([value,text])=>{const option=document.createElement('option');option.value=value;option.textContent=text;select.appendChild(option)});select.value=(user.overrides&&user.overrides[key])||'inherit';box.append(name,select)})});}
     function hideAccountRole(){editingAccount=null;el('account-role-editor').classList.add('hidden');}
     function renderAccountAccess(){const list=el('account-remote-list');list.replaceChildren();const users=(accountRoster&&accountRoster.users)||[];el('account-remote-status').textContent=users.length?`Root account: ${accountRoster.ownerEmail}. Delegated addresses use the roles below.`:'No account access is available.';users.forEach((user)=>{const row=document.createElement('div');row.className='list-item';const info=document.createElement('div');const title=document.createElement('div');title.className='item-title';title.textContent=user.email;const meta=document.createElement('div');meta.className='item-meta';meta.textContent=user.isOwner?'Force-op — full access':`${user.role||'guest'} role`;info.append(title,meta);const actions=document.createElement('div');actions.className='item-actions';if(!user.isOwner&&canGrant('accounts.manageRoles')){const edit=document.createElement('button');edit.className='button small';edit.textContent='Edit role';edit.onclick=()=>showAccountRole(user);const reset=document.createElement('button');reset.className='button small ghost';reset.textContent='Reset';reset.disabled=!user.id;reset.onclick=()=>command('ACCOUNT_RESET_ROLE',{id:user.id});actions.append(edit,reset)}if(!user.isOwner&&canGrant('accounts.manageDelegates')){const remove=document.createElement('button');remove.className='button small danger';remove.textContent='Remove email';remove.onclick=()=>{if(confirm(`Remove ${user.email} from this Liturgia account?`))command('ACCOUNT_UPDATE_DELEGATE',{action:'remove',email:user.email})};actions.appendChild(remove)}row.append(info,actions);list.appendChild(row)});}
-    document.querySelectorAll('[data-live-direction]').forEach(b=>b.onclick=()=>navigateLive(Number(b.dataset.liveDirection)));window.addEventListener('beforeinstallprompt',(event)=>{event.preventDefault();deferredInstallPrompt=event;el('install-pwa').classList.remove('hidden')});el('install-pwa').addEventListener('click',async()=>{if(!deferredInstallPrompt)return;deferredInstallPrompt.prompt();await deferredInstallPrompt.userChoice;deferredInstallPrompt=null;el('install-pwa').classList.add('hidden')});document.querySelectorAll('.nav button[data-page]').forEach((button)=>button.addEventListener('click',()=>openPage(button.dataset.page)));document.querySelectorAll('[data-command]').forEach((button)=>button.addEventListener('click',()=>{const cmd=button.dataset.command;if(cmd==='GO_LIVE'){const preview=state.preview||{};const contentType=(preview.songs||[]).length?'song':(preview.bible||[]).length?'verse':(selectedSong!==null?'song':'verse');command(cmd,{contentType})}else command(cmd)}));el('login-submit').addEventListener('click',authenticate);el('login-password').addEventListener('keydown',(event)=>{if(event.key==='Enter')authenticate()});el('send-magic-link').addEventListener('click',sendMagicLink);el('verse-select').addEventListener('click',()=>command('SELECT_VERSE',{book:el('verse-book').value,chapter:Number(el('verse-chapter').value),verse:Number(el('verse-start').value),verseEnd:Number(el('verse-end').value)||undefined}));el('verse-live').addEventListener('click',()=>command('SELECT_VERSE',{book:el('verse-book').value,chapter:Number(el('verse-chapter').value),verse:Number(el('verse-start').value),verseEnd:Number(el('verse-end').value)||undefined,goLive:true}));el('verse-add-schedule').addEventListener('click',()=>command('ADD_TO_SCHEDULE',{book:el('verse-book').value,chapter:Number(el('verse-chapter').value),verse:Number(el('verse-start').value)}));el('song-search').addEventListener('input',renderSongs);el('song-refresh').addEventListener('click',()=>command('REQUEST_STATE'));el('song-add').addEventListener('click',()=>showSongEditor());el('song-import').addEventListener('click',()=>el('song-import-file').click());el('song-import-file').addEventListener('change',async()=>{const file=el('song-import-file').files[0];if(!file)return;try{const parsed=JSON.parse(await file.text());const songs=Array.isArray(parsed)?parsed:(Array.isArray(parsed.songs)?parsed.songs:[]);if(!songs.length)throw new Error('No Liturgia songs found in this file.');command('IMPORT_SONGS',{songs});setTimeout(()=>command('REQUEST_STATE'),500)}catch(error){alert(error.message||'Could not import that song file.')}finally{el('song-import-file').value=''}});el('song-editor-close').addEventListener('click',hideSongEditor);el('song-editor-save').addEventListener('click',()=>{const title=el('song-editor-title').value.trim(),lyrics=el('song-editor-lyrics').value.trim();if(!title||!lyrics){el('song-editor-status').textContent='A title and lyrics are required.';return}const index=el('song-editor').dataset.index;command('UPSERT_SONG',{songIndex:index===''?undefined:Number(index),title,author:el('song-editor-author').value,hymnal:el('song-editor-hymnal').value,page:el('song-editor-page').value,lyrics});el('song-editor-status').textContent='Saving…';setTimeout(()=>{command('REQUEST_STATE');hideSongEditor()},450)});el('song-editor-delete').addEventListener('click',()=>{const index=Number(el('song-editor').dataset.index);if(!Number.isInteger(index)||!confirm('Delete this song?'))return;command('DELETE_SONG',{songIndex:index});setTimeout(()=>{command('REQUEST_STATE');hideSongEditor()},350)});el('bible-apply').addEventListener('click',()=>command('SET_BIBLE_TRANSLATION',{bible:el('bible-version').value}));el('account-add-delegate-remote').addEventListener('click',()=>{const email=el('account-delegate-email-remote').value.trim();if(email)command('ACCOUNT_UPDATE_DELEGATE',{action:'add',email})});el('account-role-cancel').addEventListener('click',hideAccountRole);el('account-role-save').addEventListener('click',()=>{if(!editingAccount)return;const permissionOverrides={};ACCOUNT_PERMISSIONS.forEach(([, ...entries])=>entries.forEach(([key])=>permissionOverrides[key]=el(`account-permission-${key}`).value));command('ACCOUNT_SAVE_ROLE',{id:editingAccount.id||undefined,email:editingAccount.email,role:el('account-role-select').value,permissionOverrides});hideAccountRole()});boot();
+    document.querySelectorAll('[data-live-direction]').forEach(b=>b.onclick=()=>navigateLive(Number(b.dataset.liveDirection)));window.addEventListener('beforeinstallprompt',(event)=>{event.preventDefault();deferredInstallPrompt=event;el('install-pwa').classList.remove('hidden')});el('install-pwa').addEventListener('click',async()=>{if(!deferredInstallPrompt)return;deferredInstallPrompt.prompt();await deferredInstallPrompt.userChoice;deferredInstallPrompt=null;el('install-pwa').classList.add('hidden')});document.querySelectorAll('.nav button[data-page]').forEach((button)=>button.addEventListener('click',()=>openPage(button.dataset.page)));document.querySelectorAll('[data-command]').forEach((button)=>button.addEventListener('click',()=>{const cmd=button.dataset.command;if(cmd==='GO_LIVE'){const preview=state.preview||{};const contentType=(preview.songs||[]).length?'song':(preview.bible||[]).length?'verse':(selectedSong!==null?'song':'verse');command(cmd,{contentType})}else if(cmd==='PREV_VERSE'||cmd==='NEXT_VERSE')navigateScriptureSelection(cmd==='PREV_VERSE'?-1:1);else command(cmd)}));el('login-submit').addEventListener('click',authenticate);el('login-password').addEventListener('keydown',(event)=>{if(event.key==='Enter')authenticate()});el('send-magic-link').addEventListener('click',sendMagicLink);el('verse-select').addEventListener('click',()=>command('SELECT_VERSE',{book:el('verse-book').value,chapter:Number(el('verse-chapter').value),verse:Number(el('verse-start').value),verseEnd:Number(el('verse-end').value)||undefined}));el('verse-live').addEventListener('click',()=>command('SELECT_VERSE',{book:el('verse-book').value,chapter:Number(el('verse-chapter').value),verse:Number(el('verse-start').value),verseEnd:Number(el('verse-end').value)||undefined,goLive:true}));el('verse-add-schedule').addEventListener('click',()=>command('ADD_TO_SCHEDULE',{book:el('verse-book').value,chapter:Number(el('verse-chapter').value),verse:Number(el('verse-start').value),verseEnd:Number(el('verse-end').value)||undefined}));el('song-search').addEventListener('input',renderSongs);el('song-refresh').addEventListener('click',()=>command('REQUEST_STATE'));el('song-add').addEventListener('click',()=>showSongEditor());el('song-import').addEventListener('click',()=>el('song-import-file').click());el('song-import-file').addEventListener('change',async()=>{const file=el('song-import-file').files[0];if(!file)return;try{const parsed=JSON.parse(await file.text());const songs=Array.isArray(parsed)?parsed:(Array.isArray(parsed.songs)?parsed.songs:[]);if(!songs.length)throw new Error('No Liturgia songs found in this file.');command('IMPORT_SONGS',{songs});setTimeout(()=>command('REQUEST_STATE'),500)}catch(error){alert(error.message||'Could not import that song file.')}finally{el('song-import-file').value=''}});el('song-editor-close').addEventListener('click',hideSongEditor);el('song-editor-save').addEventListener('click',()=>{const title=el('song-editor-title').value.trim(),lyrics=el('song-editor-lyrics').value.trim();if(!title||!lyrics){el('song-editor-status').textContent='A title and lyrics are required.';return}const index=el('song-editor').dataset.index;command('UPSERT_SONG',{songIndex:index===''?undefined:Number(index),title,author:el('song-editor-author').value,hymnal:el('song-editor-hymnal').value,page:el('song-editor-page').value,lyrics});el('song-editor-status').textContent='Saving…';setTimeout(()=>{command('REQUEST_STATE');hideSongEditor()},450)});el('song-editor-delete').addEventListener('click',()=>{const index=Number(el('song-editor').dataset.index);if(!Number.isInteger(index)||!confirm('Delete this song?'))return;command('DELETE_SONG',{songIndex:index});setTimeout(()=>{command('REQUEST_STATE');hideSongEditor()},350)});el('bible-apply').addEventListener('click',()=>command('SET_BIBLE_TRANSLATION',{bible:el('bible-version').value}));el('account-add-delegate-remote').addEventListener('click',()=>{const email=el('account-delegate-email-remote').value.trim();if(email)command('ACCOUNT_UPDATE_DELEGATE',{action:'add',email})});el('account-role-cancel').addEventListener('click',hideAccountRole);el('account-role-save').addEventListener('click',()=>{if(!editingAccount)return;const permissionOverrides={};ACCOUNT_PERMISSIONS.forEach(([, ...entries])=>entries.forEach(([key])=>permissionOverrides[key]=el(`account-permission-${key}`).value));command('ACCOUNT_SAVE_ROLE',{id:editingAccount.id||undefined,email:editingAccount.email,role:el('account-role-select').value,permissionOverrides});hideAccountRole()});boot();
   </script>
   <script>
     document.querySelectorAll('[data-mobile-canvas]').forEach((button) => button.addEventListener('click', () => toggleMobileCanvas(button.dataset.mobileCanvas)));
@@ -361,6 +629,7 @@
         mobileOverflow.classList.add('hidden');
         openPage(button.dataset.page);
       }));
+      el('song-back').onclick=()=>{mobileSongDetailOpen=false;el('song-detail').classList.add('hidden');el('page-songs').classList.remove('song-detail-open');renderSongs();requestAnimationFrame(()=>document.querySelector('#remote-app>main').scrollTop=songLibraryScroll);};
       document.getElementById('mobile-verse-find').addEventListener('click', lookupMobileVerse);
       document.getElementById('mobile-verse-reference').addEventListener('keydown', (event) => {
         if (event.key !== 'Enter') return;
@@ -388,7 +657,17 @@
       let desktopActiveTab = 'verses';
       const desktopLayoutStorageKey = 'liturgia-remote-desktop-layout-v2';
 
+      function pickSecondaryBible(doc){
+        command('LIST_SECONDARY_BIBLES',{},(error,result)=>{
+          if(error)return;
+          const picker=doc.createElement('dialog');picker.className='remote-song-editor-panel';const title=doc.createElement('h3');title.textContent='Secondary translation';picker.append(title);
+          for(const id of result?.options||[]){const button=doc.createElement('button');button.textContent=id;button.style.display='block';button.onclick=()=>{command('SET_SECONDARY_BIBLE',{id});picker.close();};picker.append(button);}
+          if(!result?.options?.length)picker.append('No other installed translation.');
+          const close=doc.createElement('button');close.textContent='Cancel';close.onclick=()=>picker.close();picker.append(close);picker.onclose=()=>picker.remove();doc.body.append(picker);picker.showModal();
+        });
+      }
       function goLiveDesktopSelection() {
+        if(desktopActiveTab==='media'){const item=(state.remoteMedia||[]).find(x=>x.index===desktopMediaIndex);if(item)command('DISPLAY_MEDIA',{index:item.index,name:item.name,slide:state.remoteDeck?.preview?.mediaIndex===item.index?state.remoteDeck.preview.index:0});return;}
         if (desktopActiveTab === 'songs' && selectedDesktopSongIndex !== null) {
           command('DISPLAY_SONG_VERSE', { songIndex: selectedDesktopSongIndex, verseIndex: selectedDesktopSongVerseIndex });
           return;
@@ -446,7 +725,7 @@
         }, true);
         node.addEventListener('pointerdown', (event) => {
           const interactive = event.target.closest('button, input, select, textarea, a');
-          if (!canGrant('schedule.edit') || (event.button !== undefined && event.button !== 0) || (interactive && interactive !== node)) return;
+          if (schedulePending || !canGrant('schedule.edit') || (event.button !== undefined && event.button !== 0) || (interactive && interactive !== node)) return;
           const pointerId = event.pointerId;
           let active = false;
           let target = null;
@@ -477,7 +756,7 @@
             if (active && next.type!=='pointercancel') {
               node.dataset.remoteSuppressClick = 'true';
               const destination = target ? Number(target.dataset.remoteScheduleIndex) : null;
-              if (payload.type === 'schedule' && Number.isInteger(destination) && destination !== payload.index) command('REORDER_SCHEDULE', { from: payload.index, to: destination });
+              if (payload.type === 'schedule' && target && Number.isInteger(destination) && destination !== payload.index) submitScheduleOrder(payload.index,destination,state.allScheduleItems||[]);
               if (payload.type === 'song' && target) command('ADD_SONG_TO_SCHEDULE', { songIndex: payload.songIndex });
               if (payload.type === 'verse' && target) command('ADD_TO_SCHEDULE', payload.reference);
             }
@@ -593,7 +872,7 @@
           style.textContent='@media(pointer:coarse),(max-width:900px){#bottom-tabs{flex-wrap:wrap}#control-buttons-container button,.bottom-tab,.remote-desktop-action,.remote-song-row,.remote-song-section,.remote-song-more,.remote-schedule-actions button,.schedule-item-header{min-height:44px!important}#schedule-sidebar{max-width:33vw}#schedule-list,#song-display,#verse-list{overscroll-behavior:contain}#presentation-live-nav button{min-width:48px;min-height:48px}}';
           doc.head.append(style);
         }
-        const tabs=doc.getElementById('bottom-tabs');
+        const tabs=doc.getElementById('bottom-tabs');if(!doc.getElementById('remote-parity-style')){const style=doc.createElement('style');style.id='remote-parity-style';style.textContent='.remote-song-grid{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;align-content:start}.remote-schedule-pending{opacity:.72;outline:1px solid #f6a33a}.remote-schedule-pending .schedule-item{pointer-events:none}#remote-web-nav:not([hidden]){display:flex;gap:4px;padding:6px}#remote-web-nav input{min-width:0;flex:1}.remote-scripture-row{display:flex;flex-direction:column;gap:5px;width:100%;padding:12px;text-align:left;white-space:pre-wrap;border:0;border-bottom:1px solid #8884;background:transparent;color:inherit}.remote-scripture-row.selected{background:#0078d433;box-shadow:inset 3px 0 #0078d4}.remote-swipe-wrapper{position:relative;overflow:hidden}.remote-swipe-wrapper>.schedule-item{position:relative;background:var(--background-color,#252525)}.remote-swipe-delete{position:absolute;right:0;top:0;bottom:0;width:84px;background:#c42b1c;color:white;border:0}.remote-swipe-wrapper{position:relative;overflow:hidden}.remote-swipe-wrapper>.schedule-item{position:relative;z-index:1;touch-action:pan-y;background:var(--bg-color,#202020)}.remote-swipe-delete{position:absolute;right:0;top:0;bottom:0;width:84px;background:#b72b32;color:white;border:0}.remote-swipe-delete:disabled{visibility:hidden}';doc.head.append(style);}
         if(tabs&&!doc.getElementById('remote-presenter-button')){
           const b=doc.createElement('button');b.id='remote-presenter-button';b.className='remote-desktop-action';b.type='button';b.textContent='Presenter';b.onclick=openPresenter;tabs.insertBefore(b,doc.getElementById('control-buttons-container'));
         }
@@ -613,8 +892,7 @@
             books,
             onReferenceSelected: (reference) => {
               selectedDesktopReference = { book: reference.book, chapter: reference.chapter, verse: reference.verse, verseEnd: reference.verseEnd || undefined };
-              command('LOOKUP_VERSES', selectedDesktopReference);
-              command('SELECT_VERSE', selectedDesktopReference);
+              selectDesktopVerse(doc,selectedDesktopReference);
             },
             onNavigate: (direction) => command(direction === 'prev' ? 'PREV_VERSE' : 'NEXT_VERSE', {contentType:desktopActiveTab==='songs'?'song':'verse'}),
             onEnter: goLiveDesktopSelection,
@@ -624,8 +902,8 @@
             },
             onToggleClear: () => command('CLEAR_LIVE'),
             onToggleBlack: () => command('BLACK_SCREEN'),
-            onToggleDual: () => {},
-            onPickDual: () => {}
+            onToggleDual: () => {if(state.dualTranslation?.id)command("TOGGLE_DUAL_BIBLE");else pickSecondaryBible(doc);},
+            onPickDual: () => pickSecondaryBible(doc)
           });
           const controlPermissions = {
             Widget: canGrant('presentation.goLiveSongs'),
@@ -640,14 +918,31 @@
             if (label in controlPermissions) button.disabled = !controlPermissions[label];
             button.classList.toggle('active', (label === 'Live' && !!modes.live) || (label === 'Clear' && !!modes.clear) || (label === 'Black' && !!modes.black));
           });
-          doc.querySelectorAll('#dual-btn-container button').forEach((button) => { button.disabled = !canGrant('bible.changeTranslation'); });
+          doc.querySelectorAll('#dual-btn-container button').forEach((button) => { button.disabled = !canGrant('bible.changeTranslation'); });if(shellWindow.dualButton){shellWindow.dualButton.classList.toggle('active',!!state.dualTranslation?.enabled);if(state.dualTranslation?.id){shellWindow.dualButton.style.display='';shellWindow.dualButton.textContent=state.dualTranslation.id;}}
         }
         const songInput = doc.getElementById('song-search-input');
         if (songInput && !songInput.dataset.remoteBound) { songInput.dataset.remoteBound = 'true'; songInput.addEventListener('input', renderDesktop); }
         const songAdd = doc.getElementById('song-add-btn');
         if (songAdd && !songAdd.dataset.remoteBound) { songAdd.dataset.remoteBound = 'true'; songAdd.disabled = !canGrant('songs.edit'); songAdd.addEventListener('click', () => openDesktopSongEditor(doc)); }
-        const songViewToggle = doc.getElementById('song-view-toggle');
-        if (songViewToggle && !songViewToggle.dataset.remoteBound) { songViewToggle.dataset.remoteBound = 'true'; songViewToggle.addEventListener('click', () => { desktopSongVerseViewMode = desktopSongVerseViewMode === 'full' ? 'blocks' : 'full'; songViewToggle.textContent = desktopSongVerseViewMode === 'full' ? 'Verse Blocks' : 'Full Song'; renderDesktopSongs(doc); }); }
+        const hymnal=doc.getElementById('song-hymnal-filter');
+        if(hymnal){const values=[...new Set((state.allSongs||[]).map(s=>s.hymnal).filter(Boolean))].sort();const key=JSON.stringify(values);
+          if(hymnal.dataset.options!==key){const selected=hymnal.value;hymnal.replaceChildren(...['',...values].map(v=>{const o=doc.createElement('option');o.value=v;o.textContent=v||'All hymnals';return o;}));hymnal.value=values.includes(selected)?selected:'';hymnal.dataset.options=key;}hymnal.onchange=renderDesktop;}
+        const songViewToggle=doc.getElementById('song-view-toggle'),menu=doc.getElementById('song-view-menu');
+        if(songViewToggle&&menu){songViewToggle.onclick=()=>{menu.hidden=!menu.hidden;songViewToggle.setAttribute('aria-expanded',String(!menu.hidden));};
+          menu.querySelectorAll('[data-song-view]').forEach(b=>{b.setAttribute('aria-checked',String(b.dataset.songView===desktopSongVerseViewMode));b.onclick=()=>{desktopSongVerseViewMode=b.dataset.songView;menu.hidden=true;songViewToggle.setAttribute('aria-expanded','false');renderDesktop();};});}
+        doc.querySelectorAll('#transition-in-btn,#transition-out-btn').forEach(b=>b.disabled=!canGrant('settings.open'));const modal=doc.getElementById('transition-editor-modal');
+        if(modal&&!modal.dataset.remoteBound){
+          modal.dataset.remoteBound='true';let direction,anim;
+          const duration=doc.getElementById('transition-duration'),type=doc.getElementById('transition-type'),canvas=doc.getElementById('transition-preview-canvas');
+          const close=()=>{modal.style.display='none';anim?.cancel();};
+          function preview(){anim?.cancel();const ctx=canvas.getContext('2d');ctx.fillStyle='#181818';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle='white';ctx.font='72px Arial';ctx.textAlign='center';ctx.fillText('Sample Text',canvas.width/2,canvas.height/2);
+            const x=type.value==='slide-left'?100:type.value==='slide-right'?-100:0,y=type.value==='slide-up'?100:type.value==='slide-down'?-100:0;
+            anim=canvas.animate([{opacity:0,transform:'translate('+x+'px,'+y+'px)'},{opacity:1,transform:'none'}],{duration:Math.max(100,Math.min(10000,Number(duration.value)*1000)),iterations:Infinity,direction:'alternate'});}
+          for(const [id,dir] of [['transition-in-btn','fade-in'],['transition-out-btn','fade-out']]){doc.getElementById(id).onclick=()=>{if(!canGrant('settings.open'))return;direction=dir;const v=state.transitions?.[dir]||{type:'fade',duration:.4};duration.value=v.duration;type.value=v.type;modal.style.display='flex';preview();};}
+          duration.oninput=type.onchange=preview;
+          for(const id of ['transition-editor-close','transition-editor-cancel'])doc.getElementById(id).onclick=close;
+          doc.getElementById('transition-editor-save').onclick=()=>{command('UPDATE_TRANSITION',{direction,type:type.value,duration:Number(duration.value)});close();};
+        }
         const clearSchedule = doc.getElementById('schedule-clear-btn');
         if (clearSchedule && !clearSchedule.dataset.remoteBound) { clearSchedule.dataset.remoteBound = 'true'; clearSchedule.disabled = !canGrant('schedule.edit'); clearSchedule.addEventListener('click', () => { if (confirm('Remove all items from the schedule?')) command('CLEAR_SCHEDULE'); }); }
         const scheduleList = doc.getElementById('schedule-list');
@@ -666,13 +961,10 @@
           const reference = target && parseReference(target.label);
           if (!reference || !canGrant('verses.select')) return;
           selectedDesktopReference = reference;
-          activateTab('verses');
-          command('LOOKUP_VERSES', reference);
-          command('SELECT_VERSE', reference);
+          selectDesktopVerse(doc,reference);
         } else if (item.type === 'song' && Number.isInteger(item.songIndex) && canGrant('songs.view')) {
           selectedDesktopSongIndex = item.songIndex;
           selectedDesktopSongVerseIndex = subItem && Number.isInteger(subItem.lyricIndex) ? subItem.lyricIndex : 0;
-          activateTab('songs');
           command('SELECT_SONG', { songIndex: item.songIndex });
           if (subItem) {
             command('SELECT_SONG_VERSE', { songIndex: item.songIndex, verseIndex: selectedDesktopSongVerseIndex });
@@ -681,21 +973,35 @@
         }
       }
 
+      let desktopSwipeClose=null;
+      function bindDesktopSwipe(doc,wrapper,row,item){
+        const del=doc.createElement('button');del.className='remote-swipe-delete';del.textContent='Delete';del.disabled=true;wrapper.prepend(del);
+        let gesture=null,offset=0;
+        function settle(x){offset=x;row.style.transition=reducedMotion()?'none':'transform .28s cubic-bezier(.22,1,.36,1)';row.style.transform='translateX('+x+'px)';del.disabled=!x;}
+        const close=()=>{settle(0);if(desktopSwipeClose===close)desktopSwipeClose=null;};
+        del.onclick=()=>{close();if(!schedulePending)command('DELETE_SCHEDULE_ITEM',{scheduleIndex:item.index,expected:item});};
+        row.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'||e.button!==0||schedulePending||e.target.closest('button'))return;if(desktopSwipeClose&&desktopSwipeClose!==close)desktopSwipeClose();gesture={id:e.pointerId,x:e.clientX,y:e.clientY,start:offset,active:false};});
+        row.addEventListener('pointermove',e=>{const g=gesture;if(!g||e.pointerId!==g.id)return;const dx=e.clientX-g.x,dy=e.clientY-g.y;if(!g.active){if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){gesture=null;return;}if(Math.abs(dx)<12||Math.abs(dx)<Math.abs(dy)*1.4||row.classList.contains('remote-touch-dragging'))return;g.active=true;row.style.transition='none';try{row.setPointerCapture(e.pointerId);}catch(_){}}
+        offset=Math.max(-84,Math.min(0,g.start+dx));row.style.transform='translateX('+offset+'px)';});
+        function end(e){if(!gesture||gesture.id!==e.pointerId)return;const active=gesture.active;gesture=null;if(!active)return;row.dataset.swiped='1';setTimeout(()=>delete row.dataset.swiped,350);if(e.type==='pointerup'&&offset<-38){settle(-84);desktopSwipeClose=close;}else close();}
+        row.addEventListener('pointerup',end);row.addEventListener('pointercancel',end);
+        row.addEventListener('click',e=>{if(row.dataset.swiped){e.preventDefault();e.stopImmediatePropagation();}},true);
+      }
       function renderDesktopSchedule(doc) {
         const list = doc.getElementById('schedule-list'); if (!list) return;
-        const items = state.allScheduleItems || [], schedule = state.scheduling || {}; const key=JSON.stringify([items,schedule.currentItem,[...expandedScheduleItems],[...selectedScheduleSubItems].map(([k,v])=>[k,[...v]]),grants]); if(list.dataset.remoteSignature===key)return; if(list.querySelector('.remote-touch-dragging,.dragging'))return;list.dataset.remoteSignature=key;const scroll=list.scrollTop;list.replaceChildren();requestAnimationFrame(()=>{list.scrollTop=scroll;});
+        const items = schedulePending?.items||state.allScheduleItems||[], schedule = state.scheduling || {};list.classList.toggle('remote-schedule-pending',!!schedulePending); const key=JSON.stringify([items,!!schedulePending,schedule.currentItem,[...expandedScheduleItems],[...selectedScheduleSubItems].map(([k,v])=>[k,[...v]]),grants]); if(list.dataset.remoteSignature===key)return; if(list.querySelector('.remote-touch-dragging,.dragging'))return;list.dataset.remoteSignature=key;const scroll=list.scrollTop;list.replaceChildren();requestAnimationFrame(()=>{list.scrollTop=scroll;});
         if (!items.length) { const empty = doc.createElement('div'); empty.className = 'schedule-empty-hint'; empty.textContent = 'No schedule items'; list.appendChild(empty); return; }
         items.forEach((item, index) => {
           const subItems = Array.isArray(item.subItems) ? item.subItems : [], expandable = subItems.length > 1, expanded = expandedScheduleItems.has(item.index);
-          const row = doc.createElement('div'); row.className = 'schedule-item'; row.dataset.remoteScheduleIndex = String(index); row.draggable = canGrant('schedule.edit');
+          const row = doc.createElement('div'); row.className = 'schedule-item'; row.dataset.remoteScheduleIndex = String(index); row.draggable = !schedulePending&&canGrant('schedule.edit');
           row.addEventListener('dragstart', (event) => { if (!canGrant('schedule.edit')) { event.preventDefault(); return; } draggedScheduleIndex = index; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', JSON.stringify({ type: 'schedule', index })); row.classList.add('dragging'); });
           row.addEventListener('dragend', () => { draggedScheduleIndex = null; row.classList.remove('dragging'); });
           row.addEventListener('dragover', (event) => { event.preventDefault(); event.dataTransfer.dropEffect = draggedScheduleIndex === null ? 'copy' : 'move'; });
-          row.addEventListener('drop', (event) => { event.preventDefault(); let payload = null; try { payload = JSON.parse(event.dataTransfer.getData('text/plain')); } catch (_) {} if (!payload) return; if (payload.type === 'schedule' && payload.index !== index) command('REORDER_SCHEDULE', { from: payload.index, to: index }); if (payload.type === 'song') command('ADD_SONG_TO_SCHEDULE', { songIndex: payload.songIndex }); if (payload.type === 'verse') command('ADD_TO_SCHEDULE', payload.reference); });
+          row.addEventListener('drop', (event) => { event.preventDefault(); let payload = null; try { payload = JSON.parse(event.dataTransfer.getData('text/plain')); } catch (_) {} if (!payload) return; if (payload.type === 'schedule' && payload.index !== index) submitScheduleOrder(payload.index,index,state.allScheduleItems||[]); if (payload.type === 'song') command('ADD_SONG_TO_SCHEDULE', { songIndex: payload.songIndex }); if (payload.type === 'verse') command('ADD_TO_SCHEDULE', payload.reference); });
           installPointerDrag(doc, row, { type: 'schedule', index });
           const header = doc.createElement('div'); header.className = 'schedule-item-header' + (schedule.currentItem === item.index ? ' selected' : '');
           header.tabIndex = 0;
-          header.onclick = () => navigateDesktopScheduleItem(doc, item);
+          header.onclick = () => {if(!schedulePending&&!row.dataset.remoteSuppressClick)navigateDesktopScheduleItem(doc,item);};
           header.onkeydown = (event) => {
             if (event.key === 'Enter' || event.key === ' ') {
               event.preventDefault();
@@ -705,10 +1011,10 @@
           if (expandable) { const arrow = doc.createElement('button'); arrow.className = 'expand-arrow' + (expanded ? ' expanded' : ''); arrow.textContent = '▶'; arrow.title = expanded ? 'Collapse nested items' : 'Expand nested items'; arrow.onclick = (event) => { event.stopPropagation(); if (expanded) expandedScheduleItems.delete(item.index); else expandedScheduleItems.add(item.index); renderDesktopSchedule(doc); }; header.appendChild(arrow); }
           const text = doc.createElement('span'); text.className = 'schedule-item-text'; text.textContent = item.label || `Schedule item ${index + 1}`; header.appendChild(text);
           const actions = doc.createElement('div'); actions.className = 'remote-schedule-actions';
-          [['Live', () => command('GO_LIVE_SCHEDULE_ITEM', { scheduleIndex: item.index }), !canGrant('schedule.goLive')], ['×', () => { if (confirm(`Remove ${item.label || 'this item'} from the schedule?`)) command('DELETE_SCHEDULE_ITEM', { scheduleIndex: index }); }, !canGrant('schedule.edit')]].forEach(([label, click, disabled]) => { const button = doc.createElement('button'); button.textContent = label; button.disabled = disabled; button.onclick = (event) => { event.stopPropagation(); click(); }; actions.appendChild(button); });
+          [['Live', () => command('GO_LIVE_SCHEDULE_ITEM', { scheduleIndex: item.index,expected:item }), !canGrant('schedule.goLive')], ['×', () => { if (confirm(`Remove ${item.label || 'this item'} from the schedule?`)) command('DELETE_SCHEDULE_ITEM', { scheduleIndex: item.index,expected:item }); }, !canGrant('schedule.edit')]].forEach(([label, click, disabled]) => { const button = doc.createElement('button'); button.textContent = label; button.disabled = disabled||!!schedulePending; button.onclick = (event) => { event.stopPropagation(); click(); }; actions.appendChild(button); });
           header.appendChild(actions); row.appendChild(header);
-          if (expandable && expanded) { const nested = doc.createElement('div'); nested.className = 'schedule-item-verses expanded'; const selected = selectedScheduleSubItems.get(item.index) || new Set(); subItems.forEach((subItem, subIndex) => { const child = doc.createElement('button'); child.className = 'schedule-verse-item' + (selected.has(subIndex) ? ' selected' : ''); child.textContent = subItem.label || `Item ${subIndex + 1}`; child.onclick = () => { selectedScheduleSubItems.set(item.index, new Set([subIndex])); navigateDesktopScheduleItem(doc, item, subItem); renderDesktopSchedule(doc); }; child.ondblclick = () => command('GO_LIVE_SCHEDULE_ITEM', { scheduleIndex: item.index, subItemIndex: subIndex, lyricIndex: Number.isInteger(subItem.lyricIndex) ? subItem.lyricIndex : undefined }); nested.appendChild(child); }); row.appendChild(nested); }
-          list.appendChild(row);
+          if (expandable && expanded) { const nested = doc.createElement('div'); nested.className = 'schedule-item-verses expanded'; const selected = selectedScheduleSubItems.get(item.index) || new Set(); subItems.forEach((subItem, subIndex) => { const child = doc.createElement('button'); child.className = 'schedule-verse-item' + (selected.has(subIndex) ? ' selected' : ''); child.textContent = subItem.label || `Item ${subIndex + 1}`; child.onclick = () => { selectedScheduleSubItems.set(item.index, new Set([subIndex])); navigateDesktopScheduleItem(doc, item, subItem); renderDesktopSchedule(doc); }; child.ondblclick = () => !schedulePending&&command('GO_LIVE_SCHEDULE_ITEM', { scheduleIndex: item.index,expected:item, subItemIndex: subIndex, lyricIndex: Number.isInteger(subItem.lyricIndex) ? subItem.lyricIndex : undefined }); nested.appendChild(child); }); row.appendChild(nested); }
+          const wrapper=doc.createElement('div');wrapper.className='remote-swipe-wrapper';wrapper.append(row);if(canGrant('schedule.edit'))bindDesktopSwipe(doc,wrapper,row,item);list.appendChild(wrapper);
         });
       }
 
@@ -716,7 +1022,7 @@
         const all = state.allSongs || [], query = (doc.getElementById('song-search-input')?.value || '').trim().toLowerCase();
         const list = doc.getElementById('song-virtual-list'), display = doc.getElementById('song-display'); if (!list || !display) return;
         const renderSong = (song) => {
-          const key=JSON.stringify([song,selectedDesktopSongVerseIndex,desktopSongVerseViewMode]);if(display.dataset.remoteSignature===key)return;display.dataset.remoteSignature=key;const scroll=display.scrollTop;requestAnimationFrame(()=>{display.scrollTop=scroll;});
+          display.classList.toggle('remote-song-grid',desktopSongVerseViewMode==='grid');const key=JSON.stringify([song,selectedDesktopSongVerseIndex,desktopSongVerseViewMode]);if(display.dataset.remoteSignature===key)return;display.dataset.remoteSignature=key;const scroll=display.scrollTop;requestAnimationFrame(()=>{display.scrollTop=scroll;});
           display.replaceChildren();
           const heading = doc.createElement('h2'); heading.textContent = song.title || 'Untitled'; display.appendChild(heading);
           if (song.author) { const author = doc.createElement('div'); author.className = 'song-author'; author.textContent = song.author; display.appendChild(author); }
@@ -726,15 +1032,15 @@
             String(section.text || '').split(/\n\n+/).forEach((verse, sectionVerseIndex, verses) => {
               const currentVerseIndex = verseIndex++;
               const part = doc.createElement('button'); part.className = 'remote-song-section' + (selectedDesktopSongIndex === song.index && selectedDesktopSongVerseIndex === currentVerseIndex ? ' selected' : '');
-              part.textContent = desktopSongVerseViewMode === 'blocks' ? `${section.section || 'Verse'}${verses.length > 1 ? ` ${sectionVerseIndex + 1}` : ''}: ${verse.split('\n')[0].slice(0, 70)}` : verse;
+              part.textContent = desktopSongVerseViewMode === 'list' ? `${section.section || 'Verse'}${verses.length > 1 ? ` ${sectionVerseIndex + 1}` : ''}: ${verse.split('\n')[0].slice(0, 70)}` : verse;
               part.onclick = () => { selectedDesktopSongIndex = song.index; selectedDesktopSongVerseIndex = currentVerseIndex; command('SELECT_SONG_VERSE', { songIndex: song.index, verseIndex: currentVerseIndex }); renderDesktopSongs(doc); };
               part.ondblclick = () => { selectedDesktopSongIndex = song.index; selectedDesktopSongVerseIndex = currentVerseIndex; command('DISPLAY_SONG_VERSE', { songIndex: song.index, verseIndex: currentVerseIndex }); };
               display.appendChild(part);
             });
           });
         };
-        const listKey=JSON.stringify([all,query,grants]); if(list.dataset.remoteSignature!==listKey&&!list.querySelector('.remote-touch-dragging')){list.dataset.remoteSignature=listKey;const scroll=list.parentElement.scrollTop;list.replaceChildren();requestAnimationFrame(()=>{list.parentElement.scrollTop=scroll;});
-        all.filter((song) => !query || `${song.title || ''} ${song.author || ''} ${(song.lyrics || []).map((section) => section.text || '').join(' ')}`.toLowerCase().includes(query)).slice(0, 150).forEach((song) => {
+        const hymnal=doc.getElementById('song-hymnal-filter')?.value||'';const listKey=JSON.stringify([all,query,hymnal,grants]); if(list.dataset.remoteSignature!==listKey&&!list.querySelector('.remote-touch-dragging')){list.dataset.remoteSignature=listKey;const scroll=list.parentElement.scrollTop;list.replaceChildren();requestAnimationFrame(()=>{list.parentElement.scrollTop=scroll;});
+        all.filter((song) => !query || `${song.title || ''} ${song.author || ''} ${(song.lyrics || []).map((section) => section.text || '').join(' ')}`.toLowerCase().includes(query)).filter(song=>!hymnal||song.hymnal===hymnal).forEach((song) => {
           const line = doc.createElement('div'); line.className = 'remote-song-line';
           const button = doc.createElement('button'); button.className = 'remote-song-row'; button.textContent = song.title || 'Untitled'; button.draggable = canGrant('schedule.edit');
           button.addEventListener('dragstart', (event) => { event.dataTransfer.effectAllowed = 'copy'; event.dataTransfer.setData('text/plain', JSON.stringify({ type: 'song', songIndex: song.index })); });
@@ -748,7 +1054,27 @@
         else if (selectedDesktopSongIndex !== null) display.replaceChildren();
       }
 
+      let desktopVerseTranslation=null,desktopVerseRows=[],desktopVerseTotal=0,desktopVerseEpoch=0,desktopVerseBusy=false,desktopVerseJump=null;
+      function browseDesktopVerses(doc,ref,start){
+        if(!canGrant('verses.view'))return;
+        const key=scriptureKey(ref);
+        if(key&&desktopVerseRows.some(v=>v.key===key)){desktopVerseJump=key;renderDesktopVerses(doc);return;}
+        if(!key&&desktopVerseBusy)return;
+        const epoch=++desktopVerseEpoch;desktopVerseBusy=true;
+        command('BROWSE_VERSES',key?{key}:{start:start||0},(error,result)=>{
+          if(epoch!==desktopVerseEpoch)return;desktopVerseBusy=false;
+          if(error||!result?.rows)return;
+          const pane=doc.getElementById('verse-display'),anchor=!key&&[...pane.querySelectorAll('.remote-scripture-row')].find(r=>r.getBoundingClientRect().bottom>pane.getBoundingClientRect().top);const top=anchor?.getBoundingClientRect().top,anchorKey=anchor?.dataset.key;desktopVerseRows=result.rows;desktopVerseTotal=result.total;desktopVerseJump=key||null;renderDesktopVerses(doc);const next=[...pane.children].find(r=>r.dataset.key===anchorKey);if(next&&top!=null)pane.scrollTop+=next.getBoundingClientRect().top-top;
+        });
+      }
+      function selectDesktopVerse(doc,ref){
+        selectedDesktopReference=ref;browseDesktopVerses(doc,ref);
+        command('LOOKUP_VERSES',ref);command('SELECT_VERSE',ref);
+        const list=doc.getElementById('verse-list'),index=(state.verseRefs||[]).findIndex(v=>v.key===scriptureKey(ref));
+        if(list&&index>=0){list.scrollTop=Math.max(0,index*24-list.clientHeight/2);renderDesktopVerses(doc);}
+      }
       function renderDesktopVerses(doc) {
+        if(desktopVerseTranslation!==state.verseMeta?.translation){desktopVerseTranslation=state.verseMeta?.translation;desktopVerseRows=[];desktopVerseEpoch++;desktopVerseBusy=false;}
         const verses = state.verseResults || [], refs = state.verseRefs || [], list = doc.getElementById('virtual-list'), listContainer = doc.getElementById('verse-list'), display = doc.getElementById('verse-display');
         if (!list || !listContainer || !display) return;
         list.style.height = `${refs.length * 24}px`;
@@ -766,7 +1092,7 @@
             row.tabIndex = 0;
             row.dataset.index = String(index);
             row.dataset.key = reference.key;
-            row.draggable = canGrant('schedule.edit');
+            row.draggable = !schedulePending&&canGrant('schedule.edit');
             row.style.cssText = `position:absolute;top:${index * 24}px;left:0;right:0;width:100%;height:24px;`;
             const parsedReference = parseReference(reference.key);
             row.addEventListener('dragstart', (event) => { if (!parsedReference) { event.preventDefault(); return; } event.dataTransfer.effectAllowed = 'copy'; event.dataTransfer.setData('text/plain', JSON.stringify({ type: 'verse', reference: parsedReference })); });
@@ -775,8 +1101,7 @@
               const parsed = parseReference(reference.key);
               if (!parsed) return;
               selectedDesktopReference = parsed;
-              command('LOOKUP_VERSES', parsed);
-              command('SELECT_VERSE', parsed);
+              selectDesktopVerse(doc,parsed);
             };
             row.ondblclick = () => {
               const parsed = parseReference(reference.key);
@@ -791,17 +1116,26 @@
         }
         // A normal selection must not scroll/recreate the virtual window.  Doing
         // either shifts the clicked verse before the browser can issue dblclick.
-        const selectedKeys = new Set(verses.map((verse) => verse.key));
+        const selectedKeys = new Set([scriptureKey(selectedDesktopReference)]);
         list.querySelectorAll('.verse-item').forEach((row) => row.classList.toggle('selected', selectedKeys.has(row.dataset.key)));
         if (!listContainer.dataset.remoteBound) {
           listContainer.dataset.remoteBound = 'true';
           listContainer.addEventListener('scroll', () => renderDesktopVerses(doc));
         }
-        display.replaceChildren();
-        if (!verses.length) { display.textContent = refs.length ? 'Select a verse to read it here.' : 'Bible verses are not available for this session.'; return; }
-        verses.forEach((verse) => { const heading = doc.createElement('h2'); heading.textContent = verse.key; const text = doc.createElement('div'); text.style.whiteSpace = 'pre-wrap'; text.textContent = verse.text || ''; display.append(heading, text); });
+        if(!canGrant('verses.view')){display.replaceChildren();return;}
+        const signature=JSON.stringify(desktopVerseRows);
+        if(display.dataset.remoteSignature!==signature){
+          const oldTop=display.scrollTop;display.dataset.remoteSignature=signature;display.replaceChildren();
+          for(const verse of desktopVerseRows){
+            const row=doc.createElement('button');row.className='remote-scripture-row';row.dataset.key=verse.key;row.classList.toggle('selected',verse.key===scriptureKey(selectedDesktopReference));
+            const title=doc.createElement('strong');title.textContent=verse.key;const body=doc.createElement('span');body.textContent=verse.text;row.append(title,body);
+            row.onclick=()=>selectDesktopVerse(doc,parseReference(verse.key));row.ondblclick=()=>command('SELECT_VERSE',{...parseReference(verse.key),goLive:true});display.append(row);
+          }
+          display.scrollTop=oldTop;
+        }
+        display.querySelectorAll('.remote-scripture-row').forEach(r=>r.classList.toggle('selected',r.dataset.key===scriptureKey(selectedDesktopReference)));if(desktopVerseJump&&desktopActiveTab==='verses'){const row=[...display.children].find(r=>r.dataset.key===desktopVerseJump);if(row){row.scrollIntoView({block:'center'});desktopVerseJump=null;}}
+        if(!display.dataset.browseBound){display.dataset.browseBound='1';display.addEventListener('scroll',()=>{if(desktopVerseBusy||!desktopVerseRows.length)return;const first=desktopVerseRows[0].index,last=desktopVerseRows.at(-1).index;if(display.scrollTop<100&&first>0)browseDesktopVerses(doc,null,Math.max(0,first-50));else if(display.scrollHeight-display.clientHeight-display.scrollTop<160&&last+1<desktopVerseTotal)browseDesktopVerses(doc,null,Math.min(first+50,desktopVerseTotal-80));});}if(!desktopVerseRows.length&&!desktopVerseBusy&&desktopActiveTab==='verses')browseDesktopVerses(doc,null,0);
       }
-
       let remoteStyleEditorWindow = null;
 
       function remoteStyleEditorInitData() {
@@ -851,25 +1185,92 @@
         editorWindow.focus();
       }
 
+      const remoteRequest=(cmd,data)=>new Promise((resolve,reject)=>command(cmd,data,(err,result)=>err?reject(Error(err)):resolve(result)));
+      let uploadingMedia=false;
+      async function uploadRemoteFiles(files,button){
+        if(uploadingMedia||!canGrant('settings.open'))return;
+        uploadingMedia=true;button.disabled=true;
+        try{
+          for(const file of files){
+            let id;
+            try{
+              ({id}=await remoteRequest('MEDIA_UPLOAD_BEGIN',{name:file.name,size:file.size}));
+              for(let offset=0;offset<file.size;offset+=512*1024){
+                const bytes=new Uint8Array(await file.slice(offset,offset+512*1024).arrayBuffer());let binary='';
+                for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+                await remoteRequest('MEDIA_UPLOAD_CHUNK',{id,offset,base64:btoa(binary)});
+                button.textContent=Math.floor(Math.min(file.size,offset+bytes.length)*100/file.size)+'%';
+              }
+              await remoteRequest('MEDIA_UPLOAD_COMMIT',{id});id=null;
+            }catch(e){if(id)command('MEDIA_UPLOAD_ABORT',{id});remoteNotice(file.name+': '+e.message);}
+          }
+        }finally{uploadingMedia=false;button.disabled=!canGrant('settings.open');button.textContent='+';}
+      }
+      let desktopMediaIndex=null;
+      function renderDesktopMedia(doc){
+        const list=doc.getElementById('media-display'),input=doc.getElementById('media-search-input'),tab=doc.querySelector('[data-tab="media"]');
+        if(tab)tab.style.display=canGrant('settings.open')?'':'none';
+        if(!list||!input)return;
+        input.oninput=()=>renderDesktopMedia(doc);
+        const items=state.remoteMedia||[],query=input.value.toLowerCase(),sig=JSON.stringify([items,query,desktopMediaIndex,grants]);
+        if(list.dataset.signature!==sig){list.dataset.signature=sig;list.replaceChildren();
+          for(const item of items.filter(x=>x.name.toLowerCase().includes(query))){
+            const b=doc.createElement('button');b.className='remote-song-section';b.textContent=item.name+' ('+item.type+')';b.classList.toggle('selected',desktopMediaIndex===item.index);
+            b.onclick=()=>{desktopMediaIndex=item.index;command('SELECT_MEDIA',item);for(const row of list.children)row.classList.toggle('selected',row===b);list.dataset.signature=JSON.stringify([items,query,desktopMediaIndex,grants]);};
+            b.ondblclick=()=>command('DISPLAY_MEDIA',item);list.append(b);
+          }}
+        const add=doc.getElementById('media-add-btn');if(add){add.style.display='';add.disabled=uploadingMedia||!canGrant('settings.open');add.onclick=()=>{const picker=doc.createElement('input');picker.type='file';picker.multiple=true;picker.accept='image/*,video/*';picker.onchange=()=>uploadRemoteFiles([...picker.files],add);picker.click();};}
+      }
+      function renderDeckControls(doc){
+        const deck=state.remoteDeck,preview=deck?.preview,panel=doc.getElementById('presentation-mini'),list=doc.getElementById('presentation-slide-list');
+        if(!panel||!list)return;
+        panel.hidden=!preview||!canGrant('settings.open');panel.style.display=panel.hidden?'none':'';
+        if(!panel.hidden){
+          const item=(state.remoteMedia||[]).find(x=>x.index===preview.mediaIndex);
+          const key=JSON.stringify([preview,item]);if(list.dataset.signature!==key){list.dataset.signature=key;list.replaceChildren();
+            for(const slide of preview.slides){const b=doc.createElement('button');b.className='presentation-slide-tile';b.textContent=(slide.index+1)+'. '+slide.title;b.classList.toggle('active',slide.index===preview.index);b.onclick=()=>command('SELECT_PRESENTATION_SLIDE',{...item,slide:slide.index});b.ondblclick=()=>command('DISPLAY_PRESENTATION_SLIDE',{...item,slide:slide.index});list.append(b);}
+          }
+          doc.getElementById('presentation-mini-label').textContent=(preview.index+1)+' / '+preview.slides.length;
+          const go=doc.getElementById('presentation-preview-live');go.disabled=!item;go.onclick=()=>item&&command('DISPLAY_PRESENTATION_SLIDE',{...item,slide:preview.index});
+        }
+        if(deck?.live&&canGrant('settings.open')){const nav=doc.getElementById('presentation-live-nav');nav.hidden=false;doc.getElementById('presentation-live-count').textContent='Slide '+(deck.live.index+1);for(const [id,direction] of [['presentation-prev',-1],['presentation-next',1]]){const b=doc.getElementById(id);b.disabled=false;b.onclick=()=>command('ADVANCE_PRESENTATION',{direction});}}
+      }
+      function renderMediaTransport(doc){
+        const get=id=>doc.getElementById(id),v=canGrant('settings.open')&&state.remoteVideo,w=canGrant('settings.open')&&state.remoteWebsite;
+        get('video-live-bar')?.classList.toggle('active',!!v);if(!v)get('vlb-audio-popover')?.classList.remove('active');
+        if(v){
+          const b=get('vlb-play-pause'),r=get('vlb-scrub'),s=get('vlb-speed');
+          b.onclick=()=>command('CONTROL_VIDEO',{action:'toggle'});get('vlb-icon-play').style.display=v.paused?'':'none';get('vlb-icon-pause').style.display=v.paused?'none':'';
+          if(doc.activeElement!==r)r.value=v.duration?v.time/v.duration:0;
+          r.onchange=()=>command('CONTROL_VIDEO',{action:'seek',value:Number(r.value)*v.duration});
+          s.value=String(v.rate);s.onchange=()=>command('CONTROL_VIDEO',{action:'rate',value:Number(s.value)});
+          get('vlb-time').textContent=Math.floor(v.time)+' / '+Math.floor(v.duration)+' s';const audio=get('vlb-audio-btn'),pop=get('vlb-audio-popover');audio.style.display='';audio.onclick=async()=>{if(pop.classList.contains('active')){pop.classList.remove('active');return;}try{const result=await remoteRequest('LIST_AUDIO_OUTPUTS',{});pop.replaceChildren();const title=doc.createElement('div');title.id='vlb-audio-popover-title';title.textContent='Host audio output';pop.append(title);for(const output of result.outputs){const item=doc.createElement('button');item.className='vlb-device-item';item.textContent=(output.id===result.selected?'[Selected] ':'')+output.label;item.onclick=async()=>{try{await remoteRequest('CONTROL_VIDEO',{action:'audio-output',value:output.id});audio.classList.toggle('active-device',output.id!=='default');pop.classList.remove('active');}catch(e){remoteNotice(e.message);}};pop.append(item);}pop.classList.add('active');}catch(e){remoteNotice(e.message);}};
+        }
+        let n=get('remote-web-nav');
+        if(!n){n=doc.createElement('div');n.id='remote-web-nav';n.innerHTML='<button>Back</button><button>Forward</button><button>Reload</button><input aria-label="Website URL"><button>Go</button>';get('live-panel-wrapper')?.append(n);}
+        n.hidden=!w;if(w){const [b,f,r,i,g]=n.children;b.disabled=!w.back;f.disabled=!w.forward;
+          [b,f,r].forEach(x=>x.onclick=()=>command('CONTROL_WEBSITE',{action:x.textContent.toLowerCase()}));
+          if(doc.activeElement!==i)i.value=w.url;g.onclick=()=>command('CONTROL_WEBSITE',{action:'navigate',url:i.value});}
+      }
       function renderDesktop() {
         const doc = shellDocument(); if (!ready || !doc || !matchMedia('(min-width:768px) and (min-height:600px)').matches) return;
-        ensureDesktopControls(doc); queueMicrotask(() => { renderDesktopSchedule(doc); renderDesktopSongs(doc); renderDesktopVerses(doc); });
+        ensureDesktopControls(doc); queueMicrotask(() => { renderDesktopSchedule(doc); renderDesktopSongs(doc); renderDesktopVerses(doc);renderDesktopMedia(doc);renderDeckControls(doc);renderMediaTransport(doc); });
         const describe = (fields, emptyLabel) => {
           const bible = (fields?.bible || [])[0], song = (fields?.songs || [])[0];
           if (song) return { kicker: song.section || 'Song', title: song.title || 'Song', body: song.text || '' };
           if (bible) return { kicker: `${bible.book || ''} ${bible.chapter || ''}:${bible.startVerse || ''}`, title: bible.text || 'Bible verse', body: '' };
           return { kicker: emptyLabel, title: emptyLabel === 'Preview' ? 'Nothing selected' : 'Nothing is live', body: emptyLabel === 'Preview' ? 'Select a verse, song, or schedule item.' : '' };
         };
-        const preview = describe(state.preview, 'Preview');
+        const preview = describe(previewPending?.fields||state.preview, 'Preview');if(previewPending)preview.kicker='Preview (syncing)';
         const live = describe(state, 'Live display');
         const canvases = state.remoteCanvases || {};
-        drawSlide(doc.getElementById('preview-canvas'), preview.kicker, preview.title, preview.body, canvases.preview);
-        drawSlide(doc.getElementById('live-canvas'), live.kicker, live.title, live.body, canvases.live);
+        drawSlide(doc.getElementById('preview-canvas'), preview.kicker, preview.title, preview.body, previewPending?null:canvases.preview);
+        drawSlide(doc.getElementById('live-canvas'), live.kicker, live.title, live.body, canvases.live);updateLiveIcon();
       }
 
       function activateTab(tab) {
         const doc = shellDocument(); if (!doc) return;
-        desktopActiveTab = tab;
+        desktopActiveTab = tab;queueMicrotask(renderDesktop);
         doc.querySelectorAll('.bottom-tab').forEach((button) => { const active = button.dataset.tab === tab; button.classList.toggle('active', active); button.style.borderBottom = active ? '2px solid #0078d4' : 'none'; });
         [['verses', 'verses-tab-content'], ['songs', 'songs-tab-content'], ['media', 'media-tab-content']].forEach(([name, id]) => { const pane = doc.getElementById(id); if (pane) pane.style.display = name === tab ? 'flex' : 'none'; });
       }
@@ -918,9 +1319,9 @@
         // These desktop-only surfaces do not have Browser Remote commands yet.
         // Hide them rather than leaving controls that silently do nothing.
         const mediaTab = doc.querySelector('.bottom-tab[data-tab="media"]');
-        if (mediaTab) mediaTab.style.display = 'none';
+        if (mediaTab) mediaTab.style.display = canGrant('settings.open')?'':'none';
         const dualControls = doc.getElementById('dual-btn-container');
-        if (dualControls) dualControls.style.display = 'none';
+        if (dualControls) dualControls.style.display = '';
         doc.querySelectorAll('.bottom-tab').forEach((button) => button.addEventListener('click', () => activateTab(button.dataset.tab)));
         const styleOverlay = doc.getElementById('preview-edit-overlay');
         if (styleOverlay) styleOverlay.addEventListener('click', openRemoteStyleEditor);
@@ -939,7 +1340,7 @@
         }
       });
       render = () => { nativeRender(); renderDesktop(); };
-      window.addEventListener('resize', renderDesktop);
+      window.addEventListener('resize',()=>{renderDesktop();updateScheduleIcon();});
       const observer = new MutationObserver(() => { shell.classList.toggle('hidden',document.getElementById('remote-app').classList.contains('hidden')); });
       observer.observe(document.getElementById('remote-app'), { attributes: true, attributeFilter: ['class'] });
     })();

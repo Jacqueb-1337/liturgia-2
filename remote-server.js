@@ -434,6 +434,7 @@ class RemoteServer {
         if (client) {
           console.log('[remote] Client disconnected:', client.deviceName);
           this.clients.delete(ws);
+    this.notifyActiveRemotes();
         }
       });
       
@@ -687,11 +688,13 @@ window.addEventListener('pagehide', () => _postToRemoteOwner({ type: 'LITURGIA_R
       this.httpServer = null;
     }
     if (this.wss) {
+      for(const ws of this.wss.clients||[]){try{ws.terminate();}catch(_){}}
       this.wss.close();
       this.wss = null;
     }
     for(const entry of this.commandResults.values())entry.finish('Remote server stopped');
     this.clients.clear();
+    this.notifyActiveRemotes();
     console.log('[remote] Server stopped');
   }
   
@@ -759,6 +762,7 @@ window.addEventListener('pagehide', () => _postToRemoteOwner({ type: 'LITURGIA_R
       console.log('[remote] Auto-approving already paired device:', deviceName);
       // Already paired, auto-approve
       this.clients.set(ws, { deviceId, deviceName, authed: true });
+    this.notifyActiveRemotes();
       device.lastSeen = Date.now();
       ws.send(JSON.stringify({ 
         type: 'PAIR_APPROVED', 
@@ -801,6 +805,7 @@ window.addEventListener('pagehide', () => _postToRemoteOwner({ type: 'LITURGIA_R
       });
       this.savePairedDevices();
       this.clients.set(ws, { deviceId, deviceName, authed: true });
+    this.notifyActiveRemotes();
       ws.send(JSON.stringify({ type: 'PAIR_APPROVED', deviceId }));
       console.log('[remote] Device paired:', deviceName);
     } catch (e) {
@@ -1101,7 +1106,7 @@ window.addEventListener('pagehide', () => _postToRemoteOwner({ type: 'LITURGIA_R
   createBrowserSession(deviceId, mode, email, userId, accountUserId = null, isAccountOwner = false, grants = null) {
     const token = crypto.randomBytes(32).toString('base64url');
     const store = RemoteServer.readAccessStore(this.app);
-    store.sessions = store.sessions.filter((session) => session.deviceId !== deviceId);
+    store.sessions = store.sessions.filter((session) => session.deviceId !== deviceId || session.mode !== mode);
     store.sessions.push({
       deviceId,
       mode,
@@ -1135,8 +1140,9 @@ window.addEventListener('pagehide', () => _postToRemoteOwner({ type: 'LITURGIA_R
     this.savePairedDevices();
     const clientGrants = grants || RemoteServer.roleGrants('admin');
     const clientPermissions = RemoteServer.presentationPermissionsFromGrants(clientGrants);
-    const sessionToken = existingSessionToken || this.createBrowserSession(deviceId, access, email, userId, accountUserId, isAccountOwner, clientGrants);
+    const sessionToken = access==='open'?null:existingSessionToken || this.createBrowserSession(deviceId, access, email, userId, accountUserId, isAccountOwner, clientGrants);
     this.clients.set(ws, { deviceId, deviceName, authed: true, access, email, username, userId, accountUserId, isAccountOwner, grants: clientGrants, permissions: clientPermissions, subscriptions: [], lastRoleSync: Date.now() });
+    this.notifyActiveRemotes();
     ws.send(JSON.stringify({ type: 'AUTHENTICATED', deviceId, access, email, username, grants: clientGrants, permissions: clientPermissions, sessionToken }));
     console.log(`[remote] Browser authenticated (${access}):`, deviceName);
   }
@@ -1161,6 +1167,15 @@ window.addEventListener('pagehide', () => _postToRemoteOwner({ type: 'LITURGIA_R
     return false;
   }
   
+  disconnectBrowserSessions() {
+    for(const [ws,client] of this.clients) {
+      if(['open','credentials','liturgia'].includes(client.access)){
+        client.authed=false;
+        try{ws.close(1000,'Access policy changed');}catch(_){}
+      }
+    }
+  }
+
   revokeDevice(deviceId) {
     const device = this.pairedDevices.get(deviceId);
     if (device) {
@@ -1172,7 +1187,7 @@ window.addEventListener('pagehide', () => _postToRemoteOwner({ type: 'LITURGIA_R
       
       // Disconnect if currently connected
       for (const [ws, client] of this.clients.entries()) {
-        if (client.deviceId === deviceId) {
+        if (client.deviceId === deviceId) { client.authed=false;
           ws.send(JSON.stringify({ type: 'REVOKED' }));
           ws.close();
         }
@@ -1188,12 +1203,12 @@ window.addEventListener('pagehide', () => _postToRemoteOwner({ type: 'LITURGIA_R
       ws.send(JSON.stringify({ type: 'ERROR', error: 'Not authenticated',commandId:msg.commandId }));
       return;
     }
-    if (!(await this.refreshLiturgiaClientGrants(ws, client))) return;
+    if (!(await this.refreshLiturgiaClientGrants(ws, client))||!client.authed) return;
     
     if(typeof msg.command!=='string'||(msg.data!=null&&(typeof msg.data!=='object'||Array.isArray(msg.data)))){ws.send(JSON.stringify({type:'COMMAND_ERROR',commandId:msg.commandId,error:'Invalid command'}));return;}
     const required = this.requiredPermissionForCommand(msg.command, msg.data);
     if (!required && msg.command !== 'REQUEST_STATE') { ws.send(JSON.stringify({type:'COMMAND_ERROR',commandId:msg.commandId,error:'Unsupported command'})); return; }
-    if (required && !this.hasPermission(client, required)) {
+    if ((required && !this.hasPermission(client, required)) || (msg.command==='ADD_MEDIA_TO_SCHEDULE'&&!this.hasPermission(client,'settings.open'))) {
       ws.send(JSON.stringify({ type: 'FORBIDDEN', feature: required, command: msg.command, commandId:msg.commandId }));
       return;
     }
@@ -1211,15 +1226,15 @@ window.addEventListener('pagehide', () => _postToRemoteOwner({ type: 'LITURGIA_R
     const contents=this.mainWindow?.webContents;
     if (!contents || contents.isDestroyed?.()) {ws.send(JSON.stringify({type:'COMMAND_ERROR',commandId:msg.commandId,error:'Desktop unavailable'}));return;}
     const requestId=crypto.randomUUID();
-    const finish=(error)=>{const entry=this.commandResults.get(requestId);if(!entry)return;clearTimeout(entry.timer);this.commandResults.delete(requestId);if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:error?'COMMAND_ERROR':'COMMAND_ACK',commandId:msg.commandId,error}));};
+    const finish=(error,result)=>{const entry=this.commandResults.get(requestId);if(!entry)return;clearTimeout(entry.timer);this.commandResults.delete(requestId);if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:error?'COMMAND_ERROR':'COMMAND_ACK',commandId:msg.commandId,error,result}));};
     const timer=setTimeout(()=>finish('Desktop response timed out'),10000);
     this.commandResults.set(requestId,{finish,timer,contents});
     try {contents.send('remote-command',{deviceId:client.deviceId,deviceName:client.deviceName,command:msg.command,data:msg.data||{},requestId});}catch(e){finish(e.message);}
   }
     
-  completeCommand(sender, requestId, error) {
+  completeCommand(sender, requestId, error,result) {
     const pending=this.commandResults.get(requestId);
-    if(pending && pending.contents===sender)pending.finish(error);
+    if(pending && pending.contents===sender)pending.finish(error,result);
   }
 
   async refreshLiturgiaClientGrants(ws, client) {
@@ -1305,7 +1320,7 @@ window.addEventListener('pagehide', () => _postToRemoteOwner({ type: 'LITURGIA_R
   requiredPermissionForCommand(command, data = {}) {
     const permissions = {
       SELECT_VERSE: 'verses.select',
-      LOOKUP_VERSES: 'verses.view',
+      LOOKUP_VERSES: 'verses.view', BROWSE_VERSES: 'verses.view',
       // Selection/preview is read-only.  Editing a song remains separately
       // protected by songs.edit, and sending it live by presentation.goLiveSongs.
       SELECT_SONG: 'songs.view',
@@ -1322,15 +1337,15 @@ window.addEventListener('pagehide', () => _postToRemoteOwner({ type: 'LITURGIA_R
       NEXT_SCHEDULE_ITEM: 'schedule.goLive',
       PREV_SCHEDULE_ITEM: 'schedule.goLive',
       ADD_TO_SCHEDULE: 'schedule.edit',
-      ADD_SONG_TO_SCHEDULE: 'schedule.edit',
+      ADD_SONG_TO_SCHEDULE: 'schedule.edit', ADD_MEDIA_TO_SCHEDULE:'schedule.edit',
       GO_LIVE_SCHEDULE_ITEM: 'schedule.goLive',
       REORDER_SCHEDULE: 'schedule.edit',
       DELETE_SCHEDULE_ITEM: 'schedule.edit',
       CLEAR_SCHEDULE: 'schedule.edit',
-      SET_BIBLE_TRANSLATION: 'bible.changeTranslation',
+      SET_BIBLE_TRANSLATION: 'bible.changeTranslation', LIST_SECONDARY_BIBLES:'bible.changeTranslation', SET_SECONDARY_BIBLE:'bible.changeTranslation', TOGGLE_DUAL_BIBLE:'bible.changeTranslation',
       OPEN_SETTINGS: 'settings.open',
       OPEN_STYLE_EDITOR: 'settings.open',
-      UPDATE_STYLES: 'settings.open',
+      UPDATE_STYLES: 'settings.open', UPDATE_TRANSITION: 'settings.open', SELECT_MEDIA:'settings.open', DISPLAY_MEDIA:'settings.open', SELECT_PRESENTATION_SLIDE:'settings.open', DISPLAY_PRESENTATION_SLIDE:'settings.open', ADVANCE_PRESENTATION:'settings.open', CONTROL_VIDEO:'settings.open', MEDIA_UPLOAD_BEGIN:'settings.open',MEDIA_UPLOAD_CHUNK:'settings.open',MEDIA_UPLOAD_COMMIT:'settings.open',MEDIA_UPLOAD_ABORT:'settings.open',LIST_AUDIO_OUTPUTS:'settings.open', CONTROL_WEBSITE:'settings.open',
       ACCOUNT_GET: 'accounts.view',
       ACCOUNT_SAVE_ROLE: 'accounts.manageRoles',
       ACCOUNT_RESET_ROLE: 'accounts.manageRoles',
@@ -1346,6 +1361,7 @@ window.addEventListener('pagehide', () => _postToRemoteOwner({ type: 'LITURGIA_R
     const state = data && typeof data === 'object' ? { ...data, ...(data.preview ? {preview:{...data.preview}} : {}) } : {};
     if (!this.hasPermission(client, 'verses.view')) {
       state.bible = [];
+      state.presenterVerses = [];
       state.verseRefs = [];
       state.verseResults = [];
       if (state.preview) state.preview.bible = [];
@@ -1364,11 +1380,22 @@ window.addEventListener('pagehide', () => _postToRemoteOwner({ type: 'LITURGIA_R
       state.verseMeta = { verseCounts: {}, bookNames: [] };
       state.bibleInfo = { current: null, available: [] };
     }
-    if (!this.hasPermission(client, 'settings.open')) delete state.previewStyles;
+    if (!this.hasPermission(client, 'settings.open')) {delete state.previewStyles;delete state.transitions;delete state.remoteMedia;delete state.remoteMediaIndex;delete state.remoteDeck;delete state.remoteVideo;delete state.remoteWebsite;}
     if (!this.hasPermission(client, 'presentation.view')) delete state.remoteCanvases;
     return state;
   }
   
+  getActiveRemoteClients() {
+    const byId=new Map();
+    for(const [ws,client] of this.clients)if(client.authed&&ws.readyState===WebSocket.OPEN)byId.set(client.deviceId,{id:client.deviceId,name:client.deviceName||'Remote',access:client.access||'native'});
+    return [...byId.values()];
+  }
+  notifyActiveRemotes(){
+    const win=this.mainWindow;
+    if(!win||win.isDestroyed?.())return;
+    try{const contents=win.webContents;if(contents&&!contents.isDestroyed?.())contents.send('remote-active-clients',this.getActiveRemoteClients());}catch(e){if(!win.isDestroyed?.()&&!/destroyed/i.test(e.message))console.warn('[remote] Active client notification:',e.message);}
+  }
+
   getPairedDevices() {
     return Array.from(this.pairedDevices.entries()).map(([id, device]) => ({
       id,

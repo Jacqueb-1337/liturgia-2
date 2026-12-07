@@ -883,7 +883,7 @@ function initRemoteTab(settings = {}) {
     const latest = await ipcRenderer.invoke('load-settings').catch(() => ({}));
     cachedSettings = latest || {};
     const remote = cachedSettings.remote || {};
-    enabledEl.checked = !!remote.enabled;
+    enabledEl.checked = remote.enabled !== false;
     portEl.value = remote.port || 39847;
     accessEl.value = remote.browserAccess || 'liturgia';
     updateAccessDescription();

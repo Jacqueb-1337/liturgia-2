@@ -271,3 +271,25 @@ body.dark-theme #liturgia-notification-center {
 
 .lnt-pill-icon.is-error {color:#db4545;background:linear-gradient(145deg,#db454538,#db454518)}
 .lnt-footer-dot.is-error {background:#db4545}
+#remote-control-launcher{position:fixed;right:12px;top:12px;z-index:1100;-webkit-app-region:no-drag}
+#remote-control-phone{position:relative;width:34px;height:34px;display:grid;place-items:center;color:#222;background:#f5f5f5;border:1px solid #ccc;border-radius:4px;padding:0;cursor:pointer}
+body.dark-theme #remote-control-phone{color:#eee;background:#2a2a2a;border-color:#444}
+#remote-control-phone:hover{background:#e5e5e5}body.dark-theme #remote-control-phone:hover{background:#333}
+.rc-dot{position:absolute;right:5px;bottom:5px;width:6px;height:6px;border-radius:50%;background:#888}
+#remote-control-phone.running .rc-dot{background:#42bc7c}
+#remote-control-menu{z-index:1105;border-radius:8px;padding:4px;background:#fff;color:#222;border-color:#ccc;box-shadow:0 2px 8px #0003}
+body.dark-theme #remote-control-menu{background:#2a2a2a;color:#eee;border-color:#444}
+#remote-control-menu.source-morph{background:transparent;border-color:transparent;box-shadow:none}
+.rc-stack{touch-action:pan-y}.rc-page{display:flex;flex-direction:column;gap:1px}
+.rc-item{display:flex;align-items:center;gap:8px;border:0;background:transparent;color:inherit;font:inherit;font-size:13px;text-align:left;padding:8px 12px;min-height:32px;cursor:pointer;border-radius:4px}
+.rc-item:hover,.rc-item:focus-visible{background:#f0f0f0}body.dark-theme .rc-item:hover,body.dark-theme .rc-item:focus-visible{background:#333}
+.rc-item:disabled{opacity:.45;cursor:default}.rc-item-name{flex:1}.rc-detail,.rc-arrow{opacity:.68;font-size:12px}.rc-mark{color:#0078d4}
+.rc-heading{display:flex;gap:4px;align-items:center;padding:0 4px 3px;border-bottom:1px solid #8883;margin-bottom:4px;font-size:13px}
+.rc-heading .rc-item{padding:3px 8px;min-height:28px}.rc-heading strong{font-weight:600}
+.rc-switch{width:28px;height:15px;background:#999;border-radius:10px;position:relative;flex:none;transition:background .18s}
+.rc-switch:before{content:'';position:absolute;left:2px;top:2px;width:11px;height:11px;border-radius:50%;background:white;transition:transform .18s}
+.rc-item[aria-checked=true] .rc-switch{background:#0078d4}.rc-item[aria-checked=true] .rc-switch:before{transform:translateX(13px)}
+.rc-qr{display:block;width:148px;height:148px;align-self:center;margin:6px 0;image-rendering:pixelated}.rc-qr[hidden]{display:none}
+.rc-address,.rc-hint,.rc-warning{padding:6px 12px;font-size:11px;overflow-wrap:anywhere;line-height:1.4}.rc-warning{color:#975300}body.dark-theme .rc-warning{color:#e9bb72}
+.source-add-glyph .rc-dot{right:5px;bottom:5px}
+@media(prefers-reduced-motion:reduce){.rc-switch,.rc-switch:before{transition:none}}

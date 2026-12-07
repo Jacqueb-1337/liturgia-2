@@ -140,7 +140,7 @@ let SQL = null;
 let pendingUpdate = null;
 let lastUpdateCheck = null;
 let remoteServer = null;
-ipcMain.on('remote-command-result',(event,{requestId,error}={})=>remoteServer?.completeCommand(event.sender,requestId,error));
+ipcMain.on('remote-command-result',(event,{requestId,error,result}={})=>remoteServer?.completeCommand(event.sender,requestId,error,result));
 let relayClient = null;
 async function ensureSqlJs() {
   if (SQL) return SQL;
@@ -1733,11 +1733,13 @@ ipcMain.handle('remote-stop', async () => {
 });
 
 ipcMain.handle('remote-get-paired-devices', async () => {
+  if(!remoteServer)remoteServer=createRemoteServer();
   if (!remoteServer) return [];
   return remoteServer.getPairedDevices();
 });
 
 ipcMain.handle('remote-revoke-device', async (event, deviceId) => {
+  if(!remoteServer)remoteServer=createRemoteServer();
   if (!remoteServer) return false;
   const result = remoteServer.revokeDevice(deviceId);
   if (result) {
@@ -1759,6 +1761,38 @@ ipcMain.handle('remote-reject-pairing', async (event, deviceId) => {
   return remoteServer.rejectPairing(deviceId);
 });
 
+ipcMain.handle('remote-set-access-mode',async(event,mode)=>{
+  if(event.sender!==mainWindow?.webContents||!['liturgia','credentials','open'].includes(mode))return {success:false,error:'Invalid access mode'};
+  const settings=JSON.parse(await fs.promises.readFile(settingsPath,'utf8').catch(()=>'{}'));
+  const previous=settings.remote?.browserAccess||'liturgia';
+  await applySettingsPatch({remote:{...(settings.remote||{}),browserAccess:mode}});
+  if(previous!==mode&&remoteServer)remoteServer.disconnectBrowserSessions();
+  return {success:true};
+});
+ipcMain.handle('remote-stream-dock',async(event,action)=>{
+ if(event.sender!==mainWindow?.webContents)throw Error('Unauthorized');
+ const allowed=['status','mixer-status','focus','preview-scene','take-scene','mute','gain','monitor','edit-fx','start','stop'];
+ if(!allowed.includes(action?.action))throw Error('Unsupported Stream action');
+ try{
+  const endpoint=JSON.parse(await fs.promises.readFile(path.join(app.getPath('appData'),'LiturgiaLocalControl','stream.json'),'utf8'));
+  if(!Number.isInteger(endpoint.port)||endpoint.port<1024||endpoint.port>65535||! /^[a-f0-9]{64}$/.test(endpoint.token))throw Error('Invalid Stream endpoint');
+  const send=async payload=>{
+   const r=await fetch('http://127.0.0.1:'+endpoint.port+'/control',{method:'POST',headers:{Authorization:'Bearer '+endpoint.token,'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(['start','stop'].includes(payload.action)?65000:4500)});
+   const data=await r.json();if(!r.ok)throw Error(data.error||'Stream action failed');return data;
+  };
+  const status=await send({action:action.action==='mixer-status'?'mixer-status':'status',thumbnails:action.action==='status'&&action.thumbnails===true}),ns=displayNetServers.get(0);
+  let connected=false;
+  if(status.programConnected&&ns&&[...ns.programClients].some(s=>!s.destroyed)){
+   const target=new URL(status.programStreamUrl);
+   const hosts=['localhost','127.0.0.1','[::1]',...Object.values(os.networkInterfaces()).flat().filter(Boolean).map(x=>x.address)];
+   connected=['ws:','wss:'].includes(target.protocol)&&target.pathname==='/program-stream'&&Number(target.port||80)===Number(ns.port)&&hosts.includes(target.hostname);
+  }
+  if(action.action==='mixer-status'&&connected)return {...await send({action:'mixer-status',active:true,programStreamUrl:status.programStreamUrl}),available:true,connected};if(['status','mixer-status'].includes(action.action))return {...status,available:true,connected};
+  if(!connected)throw Error('Stream is not connected to this Worship instance');
+  return {available:true,connected:true,...await send({...action,programStreamUrl:status.programStreamUrl})};
+ }catch(e){return {available:false,error:e.message};}
+});
+ipcMain.handle('remote-active-clients',event=>{if(event.sender!==mainWindow?.webContents)return [];return remoteServer?.getActiveRemoteClients()||[];});
 ipcMain.handle('remote-get-info', async () => {
   if (!remoteServer || !remoteServer.wss) {
     return { running: false };
@@ -1946,6 +1980,8 @@ ipcMain.handle('relay-send-response', async (event, message) => {
   return { success };
 });
 
+let relayStatePending=null,relayStateSending=false;
+async function flushRemoteRelayState(){if(relayStateSending)return;relayStateSending=true;try{while(relayStatePending){const next=relayStatePending;relayStatePending=null;try{if(relayClient)await relayClient.pushState(next);}catch(err){console.warn('[relay] State delivery failed:',err.message);}}}finally{relayStateSending=false;}}
 ipcMain.handle('relay-push-state', async (event, state) => {
   let stateForRemote = state;
   try { stateForRemote = { ...state, bibleInfo: await getRemoteBibleInfo() }; } catch (_) {}
@@ -1958,9 +1994,9 @@ ipcMain.handle('relay-push-state', async (event, state) => {
   // intentionally excluded from the Internet relay to keep mobile updates
   // compact and avoid sending display imagery off the local network.
   const { remoteCanvases: _remoteCanvases, ...stateForRelay } = state;
-  console.log('[relay] Pushing state to mobile:', stateForRelay);
+  if(remoteServer){relayStatePending=stateForRelay;void flushRemoteRelayState();return {success:true,local:true};}
   const success = await relayClient.pushState(stateForRelay);
-  return { success, local: !!remoteServer };
+  return { success, local: false };
 });
 
 async function getRemoteBibleInfo() {
@@ -3167,13 +3203,13 @@ app.whenReady().then(async () => {
     try { settings = JSON.parse(await fs.promises.readFile(settingsPath, 'utf8')); } catch {}
     
     // Start local remote server if enabled
-    if (settings.remote && settings.remote.enabled) {
+    if (settings.remote?.enabled !== false) {
       try {
         remoteServer = createRemoteServer();
         // Delay start slightly to avoid Bonjour service name conflicts
         setTimeout(async () => {
           try {
-            await remoteServer.start(settings.remote.port || 39847);
+            await remoteServer.start(settings.remote?.port || 39847);
           } catch (e) {
             console.error('[remote] Failed to start:', e.message);
           }
