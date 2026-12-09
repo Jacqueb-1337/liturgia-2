@@ -63,3 +63,4 @@ test('active remotes are deduplicated and exclude closed or unauthenticated clie
  server.notifyActiveRemotes();expect(contents.send).toHaveBeenCalledWith('remote-active-clients',expect.arrayContaining([expect.objectContaining({id:'tablet-0',name:'Tablet'})]));
  expect(server.getActiveRemoteClients()).toHaveLength(2);
 });
+test('cached canvas is sent immediately only to authorized presentation viewers',()=>{const {server,messages,sockets}=setup();server.clients.get(sockets[0]).grants['presentation.view']=true;server.broadcastState('state',{remoteCanvases:{preview:'data:image/jpeg;base64,abc'},preview:{songs:[]}});server.handleSubscribe(sockets[0],{events:['state']});server.handleSubscribe(sockets[1],{events:['state']});expect(messages[0][1]).toMatchObject({type:'STATE_UPDATE',data:{remoteCanvases:{preview:'data:image/jpeg;base64,abc'}}});expect(messages[1]).toEqual([{type:'SUBSCRIBED',events:['state']}]);});

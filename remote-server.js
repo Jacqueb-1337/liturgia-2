@@ -1297,9 +1297,15 @@ window.addEventListener('pagehide', () => _postToRemoteOwner({ type: 'LITURGIA_R
     
     client.subscriptions = msg.events || [];
     ws.send(JSON.stringify({ type: 'SUBSCRIBED', events: client.subscriptions }));
+    if (client.subscriptions.includes('state') && this.cachedCanvasState && this.hasPermission(client, 'presentation.view')) {
+      ws.send(JSON.stringify({ type: 'STATE_UPDATE', event: 'state', data: this.filterStateForClient(this.cachedCanvasState, client) }));
+    }
   }
   
   broadcastState(event, data) {
+    if (event === 'state' && data.remoteCanvases) {
+      this.cachedCanvasState = { remoteCanvases: data.remoteCanvases, preview: data.preview, bible: data.bible, songs: data.songs, presentationModes: data.presentationModes };
+    }
     for (const [ws, client] of this.clients.entries()) {
       if (client.authed && client.subscriptions && client.subscriptions.includes(event)) {
         ws.send(JSON.stringify({

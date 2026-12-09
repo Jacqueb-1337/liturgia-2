@@ -1,0 +1,4 @@
+# Liturgia development requirements
+
+## Mandatory morph-animation continuity (all Liturgia interfaces)
+A morph must read as the initiating control itself transforming into the destination and back, not as a separate popup appearing over it. At the first opening frame and the last closing frame, the morph's bounds, shape, fill, border, shadow, padding, typography, label, icon, opacity, hover/focus appearance and alignment must exactly match the resting control. Transfer visual ownership atomically at equivalent endpoints; no visible duplicate, jump, flash, shadow pop, or final-frame style swap. Preserve the actual FLClash motion model for the intervening frames. Test opening, closing, interrupted/reversed motion, and mouse/touch interaction, including first and last frames. This is a release acceptance criterion, not optional polish.

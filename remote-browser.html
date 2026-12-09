@@ -779,7 +779,7 @@
         canvas.height = targetHeight;
         const context = canvas.getContext('2d');
         if (canvasSnapshot) {
-          if (canvas.dataset.remoteSnapshot === canvasSnapshot) return;
+
           canvas.dataset.remoteSnapshot = canvasSnapshot;
           const image = new Image();
           image.onload = () => {
