@@ -1,5 +1,12 @@
 # Changelog
 
+## 6.1.41 - 2026-12-09
+
+- fix: replay authorized cached preview canvases immediately on browser remote subscription.
+- fix: redraw remote canvas when resized instead of leaving it blank.
+- test: cover cached preview permission filtering.
+- docs: require continuous morph surfaces and matching visual endpoints.
+
 ## 6.1.40 - 2026-12-07
 
 - feat: overhaul Browser Remote with compact presenter controls, media uploads, authentication and responsive layouts.
