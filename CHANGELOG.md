@@ -1,5 +1,9 @@
 # Changelog
 
+## 6.1.42 - 2026-12-12
+
+- fix: verify Windows Stream firewall rules from the normal user session using the firewall COM API.
+
 ## 6.1.41 - 2026-12-09
 
 - fix: replay authorized cached preview canvases immediately on browser remote subscription.
