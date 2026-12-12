@@ -2871,24 +2871,27 @@ async function renderProgramDisplayProfiles() {
 }
 ipcRenderer.on('program-displays-changed',()=>{void renderProgramDisplayProfiles()});
 
+let _savedDisplayIdentities={};
+ipcRenderer.on('physical-displays-changed',()=>void loadDisplays());
 async function loadDisplays() {
   _allDisplays = await ipcRenderer.invoke('get-displays');
   const settings = await ipcRenderer.invoke('load-settings');
   const savedIds = (settings && Array.isArray(settings.liveDisplays)) ? settings.liveDisplays : [];
   const displaySettings = (settings && settings.displaySettings) || {};
-  renderDisplayEntries(savedIds, displaySettings);
+  _savedDisplayIdentities=settings?.liveDisplayIdentities||{};
+  renderDisplayEntries(savedIds, displaySettings, _savedDisplayIdentities);
   await renderProgramDisplayProfiles();
 }
 
-function renderDisplayEntries(ids, displaySettings) {
+function renderDisplayEntries(ids, displaySettings, identities={}) {
   const container = document.getElementById('display-list');
   container.innerHTML = '';
   ids.forEach((displayId, index) => {
-    container.appendChild(buildDisplayEntry(displayId, index, ids.length, (displaySettings || {})[String(displayId)] || {}));
+    container.appendChild(buildDisplayEntry(displayId, index, ids.length, (displaySettings || {})[String(displayId)] || {},identities[displayId]));
   });
 }
 
-function buildDisplayEntry(displayId, index, total, perDisplaySettings) {
+function buildDisplayEntry(displayId, index, total, perDisplaySettings, identity) {
   const row = document.createElement('div');
   row.className = 'display-row';
 
@@ -2909,28 +2912,53 @@ function buildDisplayEntry(displayId, index, total, perDisplaySettings) {
 
   // If this display ID is not currently detected (and is not the special 0 sentinel),
   // show a placeholder so the saved assignment is never silently dropped or reassigned.
-  const isDetected = displayId == 0 || _allDisplays.some(d => d.id == displayId);
+  const matched=require('./lib/liveDisplayIdentity').resolve(displayId,identity,_allDisplays);
+  const isDetected = displayId == 0 || !!matched;
   if (!isDetected) {
     const opt = document.createElement('option');
     opt.value = displayId;
-    opt.textContent = `Display ${index + 1} (disconnected)`;
+    opt.textContent = `${identity?.label||'Saved display'} (disconnected - waiting)`;
     opt.selected = true;
     select.appendChild(opt);
   }
   _allDisplays.forEach((d, i) => {
     const opt = document.createElement('option');
-    opt.value = d.id;
-    opt.textContent = `Display ${i + 1}  (${d.bounds.width}\u00d7${d.bounds.height})`;
-    if (d.id == displayId) opt.selected = true;
+    opt.value = matched?.id===d.id ? displayId : d.id;
+    opt.dataset.physicalId=String(d.id);
+    opt.textContent = `${d.label||'Display '+(i+1)}${d.connectorLabel?' - '+d.connectorLabel:''} (${d.bounds.width} x ${d.bounds.height})`;
+    if (matched?.id===d.id) opt.selected = true;
     select.appendChild(opt);
   });
   select.addEventListener('change', async () => {
     const ids = readCurrentIds();
     ids[index] = parseInt(select.value, 10);
-    await ipcRenderer.invoke('update-settings', { liveDisplays: ids });
+    const d=_allDisplays.find(x=>x.id===Number(select.selectedOptions[0]?.dataset.physicalId));
+    const identities={..._savedDisplayIdentities};
+    if(d)identities[ids[index]]=require('./lib/liveDisplayIdentity').identify(d,_allDisplays,identity?.mode==='port'&&d.portKey?'port':'monitor');
+    await ipcRenderer.invoke('update-settings', { liveDisplays: ids,liveDisplayIdentities:identities });
     loadDisplays();
   });
   row.appendChild(select);
+  if(displayId!=0){
+    const binding=document.createElement('select');
+    binding.className='display-row-select';
+    binding.title='Choose how this display is identified';
+    binding.style.flex='0 1 auto';
+    for(const [mode,name] of [['monitor','Specific monitor'],['port','Physical output port']]){
+      const option=document.createElement('option');
+      option.value=mode;option.textContent=name;
+      if(mode==='port'&&!matched?.portKey&&identity?.mode!=='port')option.disabled=true;
+      binding.appendChild(option);
+    }
+    binding.value=identity?.mode||'monitor';
+    binding.disabled=!matched;
+    binding.addEventListener('change',async()=>{
+      await ipcRenderer.invoke('set-live-display-binding',displayId,matched.id,binding.value);
+      loadDisplays();
+    });
+    row.appendChild(binding);
+  }
+
 
   // Edit button — opens per-display settings modal
   const editBtn = document.createElement('button');

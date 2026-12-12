@@ -260,13 +260,34 @@ let initialWindowY = 100;
 let defaultBible = 'en_kjv.json'; // Default Bible
 const liveWindows = new Map(); // keyed by display id
 let programCaptureDisplayId = null;
+const liveDisplayIdentity=require('./lib/liveDisplayIdentity');
+const windowsDisplayIdentity=require('./lib/windowsDisplayIdentity');
+let physicalDisplayCache=null,physicalDisplaySignature='';
+function getPhysicalDisplays(force=false){
+ const displays=screen.getAllDisplays();
+ if(process.platform!=='win32')return displays;
+ const signature=JSON.stringify(displays.map(d=>[d.id,d.bounds,d.rotation,d.scaleFactor]));
+ if(!force&&physicalDisplayCache&&physicalDisplaySignature===signature)return physicalDisplayCache;
+ physicalDisplaySignature=signature;
+ try{physicalDisplayCache=windowsDisplayIdentity.attach(displays,windowsDisplayIdentity.readPaths(),r=>screen.screenToDipRect(null,r));}
+ catch(e){console.warn('[display-identity]',e.message);physicalDisplayCache=null;return displays;}
+ return physicalDisplayCache;
+}
+function onPhysicalDisplayChange(){
+ physicalDisplayCache=null;
+ for(const win of liveWindows.values())if(!win.isDestroyed())win.hide();
+ reconcileLiveTargets();
+ for(const win of BrowserWindow.getAllWindows())if(!win.isDestroyed())win.webContents.send('physical-displays-changed');
+}
+let requestedLiveTargets=new Map();
+let liveTargetsActive=false;
 // Per-display network display servers
 // Map<displayId, {server, clients:Set, port, lastPayload, lastMode, lastError}>
 const displayNetServers = new Map();
 const programStyleToken = crypto.randomBytes(32).toString('hex');
 let streamProgramFirewallStatus = { success: false, active: null, message: 'Windows network access has not been checked.' };
-let displayNetBonjour = null;
-const displayNetBonjourServices = new Map();
+const displayDiscoveryPublisher=require('./lib/displayDiscoveryPublisher').createPublisher({Bonjour,onError:error=>console.warn('[network-display] mDNS:',error.message)});
+
 
 const { reapplySongOverridesAfterDisplay } = require('./lib/songStyleOverrides');
 // Merge per-display style overrides into a payload's styles object.
@@ -1226,6 +1247,9 @@ function applySettingsPatch(patch) {
     } catch (e) {
       current = {};
     }
+    if(Object.hasOwn(patch,'liveDisplays')||Object.hasOwn(patch,'defaultDisplay')){
+      patch={...patch,liveDisplayIdentities:liveDisplayIdentity.remember({...current,...patch},getPhysicalDisplays())};
+    }
     // Apply patch: null => delete key, undefined => leave unchanged
     for (const [k, v] of Object.entries(patch)) {
       if (v === null) {
@@ -1336,6 +1360,7 @@ ipcMain.handle('program-displays:save-window-styles',(_event,id,encodedStyles,ex
 
 ipcMain.handle('update-settings', async (event, patch) => {
   const result = await applySettingsPatch(patch);
+  if(liveTargetsActive&&result&&(Object.hasOwn(patch,'liveDisplays')||Object.hasOwn(patch,'defaultDisplay')))await activateSavedLiveTargets(result);
   // Notify the main renderer so it can refresh live state (e.g. keybinds)
   if (patch.keybinds && mainWindow && mainWindow.webContents) {
     mainWindow.webContents.send('settings-updated', { keybinds: patch.keybinds });
@@ -2257,8 +2282,20 @@ ipcMain.handle('download-python', async (event) => {
   }
 });
 
+ipcMain.handle('set-live-display-binding',async (_event,targetId,physicalId,mode)=>{
+ const id=Number(targetId),physical=Number(physicalId),displays=getPhysicalDisplays(true);
+ const current=await fs.promises.readFile(settingsPath,'utf8').then(JSON.parse).catch(()=>({}));
+ if(!liveDisplayIdentity.targets(current).includes(id))return {ok:false};
+ const d=displays.find(x=>x.id===physical);
+ if(!d||!['monitor','port'].includes(mode)||(mode==='port'&&!d.portKey))return {ok:false};
+ const identities={...current.liveDisplayIdentities,[id]:liveDisplayIdentity.identify(d,displays,mode)};
+ const result=await applySettingsPatch({liveDisplayIdentities:identities});
+ if(liveTargetsActive&&result)await activateSavedLiveTargets(result);
+ return {ok:!!result};
+});
+
 ipcMain.handle('get-displays', () => {
-  return screen.getAllDisplays();
+  return getPhysicalDisplays();
 });
 
 let _lastLicenseStatus = null;
@@ -3071,6 +3108,9 @@ if (!gotTheLock) {
 }
 
 app.whenReady().then(async () => {
+  screen.on('display-added',onPhysicalDisplayChange);
+  screen.on('display-removed',onPhysicalDisplayChange);
+  screen.on('display-metrics-changed',onPhysicalDisplayChange);
   session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
     if (permission === 'media') { callback(true); return; }
     callback(false);
@@ -3716,9 +3756,39 @@ ipcMain.handle('load-all-verses', async (event, baseDir) => {
 let latestLivePresentation = null;
 let latestLiveMode = 'normal';
 
-function createLiveWindowForDisplay(display) {
-  if (liveWindows.has(display.id)) {
-    const existing = liveWindows.get(display.id);
+function closeManagedLiveWindow(win){
+ if(!win||win.isDestroyed())return;
+ win._managedDisplayClose=true;
+ win.hide();win.close();
+}
+function reconcileLiveTargets(){
+ const displays=getPhysicalDisplays();
+ const occupied=new Set();
+ for(const [id,win] of liveWindows){
+  const d=requestedLiveTargets.has(id)?liveDisplayIdentity.resolve(id,requestedLiveTargets.get(id),displays):null;
+  if(win.isDestroyed()||!d||d.id!==win._physicalDisplayId||occupied.has(d.id)||JSON.stringify(win._physicalBounds)!==JSON.stringify(d.bounds)){closeManagedLiveWindow(win);liveWindows.delete(id);continue;}
+  occupied.add(d.id);
+  if(win._readyForPhysicalDisplay&&!win.isVisible())win.showInactive();
+ }
+ if(!liveTargetsActive)return;
+ for(const [id,identity] of requestedLiveTargets){
+  if(liveWindows.has(id))continue;
+  const d=liveDisplayIdentity.resolve(id,identity,displays);
+  if(d&&!occupied.has(d.id)){occupied.add(d.id);createLiveWindowForDisplay(d,id);}
+ }
+}
+async function activateSavedLiveTargets(settings){
+ const identities=liveDisplayIdentity.remember(settings,getPhysicalDisplays());
+ if(JSON.stringify(identities)!==JSON.stringify(settings.liveDisplayIdentities||{}))await applySettingsPatch({liveDisplayIdentities:identities});
+ const ids=liveDisplayIdentity.targets(settings);
+ requestedLiveTargets=new Map(ids.map(id=>[id,identities[id]||null]));
+ liveTargetsActive=true;
+ programCaptureDisplayId=ids.find(id=>id===Number(settings.defaultDisplay))??ids[0]??null;
+ reconcileLiveTargets();
+}
+function createLiveWindowForDisplay(display, targetId=display.id) {
+  if (liveWindows.has(targetId)) {
+    const existing = liveWindows.get(targetId);
     if (!existing.isDestroyed()) {
       existing.show();
       existing.focus();
@@ -3746,15 +3816,16 @@ function createLiveWindowForDisplay(display) {
   });
   win._liveReady = false;
   win._livePending = latestLivePresentation
-    ? routeWidgetForDisplay(latestLivePresentation._displayStyleOverrides?.[String(display.id)]
-      ? mergeStylesForDisplay(latestLivePresentation, latestLivePresentation._displayStyleOverrides[String(display.id)])
-      : latestLivePresentation, 'window', display.id)
+    ? routeWidgetForDisplay(latestLivePresentation._displayStyleOverrides?.[String(targetId)]
+      ? mergeStylesForDisplay(latestLivePresentation, latestLivePresentation._displayStyleOverrides[String(targetId)])
+      : latestLivePresentation, 'window', targetId)
     : null; // Include presentations sent before the window was created
-  liveWindows.set(display.id, win);
-  if (programCaptureDisplayId === null) programCaptureDisplayId = display.id;
+  win._physicalDisplayId = display.id; win._physicalBounds = display.bounds;
+  liveWindows.set(targetId, win);
+  if (programCaptureDisplayId === null) programCaptureDisplayId = targetId;
   win.loadFile('live.html');
-  win.once('ready-to-show', () => { win.show(); });
-  win.on('closed', () => { liveWindows.delete(display.id); });
+  win.once('ready-to-show', () => { const d=liveDisplayIdentity.resolve(targetId,requestedLiveTargets.get(targetId),getPhysicalDisplays()); if(requestedLiveTargets.has(targetId)&&d?.id===win._physicalDisplayId){win._readyForPhysicalDisplay=true;win.showInactive();}else closeManagedLiveWindow(win); });
+  win.on('closed', () => { if(liveWindows.get(targetId)===win)liveWindows.delete(targetId); if(!win._managedDisplayClose)requestedLiveTargets.delete(targetId); });
 }
 
 // When live.html has finished registering all its IPC listeners, flush any buffered content
@@ -3774,49 +3845,29 @@ ipcMain.on('live-window-ready', (event) => {
 });
 
 ipcMain.handle('create-live-window', async () => {
-  const settingsPath = path.join(getUserDataDir(app), 'settings.json');
-  let settings = {};
-  try {
-    const data = await fs.promises.readFile(settingsPath, 'utf8');
-    settings = JSON.parse(data);
-  } catch {}
-  const displays = screen.getAllDisplays();
-  // Support liveDisplays array; fall back to defaultDisplay or first display
-  let targetIds = settings.liveDisplays;
-  if (!Array.isArray(targetIds) || targetIds.length === 0) {
-    const fallbackId = settings.defaultDisplay || (displays[0] ? displays[0].id : null);
-    targetIds = fallbackId ? [fallbackId] : [];
-  }
-  const preferredId = Number(settings.defaultDisplay);
-  const captureId = targetIds.find(id => Number(id) > 0 && Number(id) === preferredId)
-    ?? targetIds.find(id => Number(id) > 0);
-  programCaptureDisplayId = captureId == null ? null : Number(captureId);
-  for (const id of targetIds) {
-    if (id <= 0) continue; // 0 = network-only entry, no physical window
-    const display = displays.find(d => d.id == id) || displays[0];
-    if (display) createLiveWindowForDisplay(display);
-  }
+  const settings=await fs.promises.readFile(settingsPath,'utf8').then(JSON.parse).catch(()=>({}));
+  await activateSavedLiveTargets(settings);
 });
-
-ipcMain.handle('open-live-window-on-display', async (event, displayId) => {
-  const displays = screen.getAllDisplays();
-  const display = displays.find(d => d.id == displayId);
-  if (display) createLiveWindowForDisplay(display);
+ipcMain.handle('open-live-window-on-display', async (_event,displayId)=>{
+  const id=Number(displayId);
+  const displays=screen.getAllDisplays();
+  const d=displays.find(x=>x.id===id);
+  if(!d||id<=0)return {ok:false,waiting:true};
+  requestedLiveTargets.set(id,liveDisplayIdentity.identify(d,displays));
+  liveTargetsActive=true;
+  reconcileLiveTargets();
+  return {ok:true};
 });
-
-ipcMain.handle('close-live-window-on-display', async (event, displayId) => {
-  const win = liveWindows.get(displayId);
-  if (win && !win.isDestroyed()) win.close();
+ipcMain.handle('close-live-window-on-display', async (_event,displayId)=>{
+  const id=Number(displayId);
+  requestedLiveTargets.delete(id);
+  closeManagedLiveWindow(liveWindows.get(id));
 });
-
-ipcMain.handle('get-live-window-display-ids', () => {
-  return [...liveWindows.keys()];
-});
-
-ipcMain.handle('close-live-window', () => {
-  for (const win of liveWindows.values()) {
-    if (!win.isDestroyed()) win.close();
-  }
+ipcMain.handle('get-live-window-display-ids',()=>[...liveWindows.keys()]);
+ipcMain.handle('close-live-window',()=>{
+  liveTargetsActive=false;
+  requestedLiveTargets.clear();
+  for(const win of liveWindows.values())closeManagedLiveWindow(win);
 });
 
 const { routeWidgetForDisplay } = require('./lib/widgetDisplayRouting');
@@ -3926,28 +3977,14 @@ ipcMain.on('update-lower-third', (event, data) => {
   }
 });
 
-// Move the live window to a different display (close all existing, open on new display)
-ipcMain.handle('set-live-display', async (event, displayId) => {
-  // Close all existing live windows
-  for (const [id, win] of liveWindows.entries()) {
-    if (!win.isDestroyed()) win.close();
-  }
-  liveWindows.clear();
-  // Open a new live window on the requested display
-  const displays = screen.getAllDisplays();
-  const display = displays.find(d => d.id == displayId) || displays[0];
-  if (display) programCaptureDisplayId = display.id;
-  if (display) {
-    createLiveWindowForDisplay(display);
-    // Persist the chosen display as default using atomic write
-    try {
-      const data = await fs.promises.readFile(settingsPath, 'utf8');
-      const settings = JSON.parse(data);
-      settings.defaultDisplay = display.id;
-      await writeSettingsSafe(settings);
-    } catch (e) { /* ignore settings save error */ }
-  }
-  return { ok: true };
+// Explicit target changes never fall back to another monitor.
+ipcMain.handle('set-live-display',async (_event,displayId)=>{
+ const id=Number(displayId);
+ if(!Number.isSafeInteger(id)||id<=0)return {ok:false};
+ const result=await applySettingsPatch({defaultDisplay:id,liveDisplays:[id]});
+ if(!result)return {ok:false};
+ await activateSavedLiveTargets(result);
+ return {ok:true,waiting:!liveWindows.has(id)};
 });
 
 // Text Styling Window
@@ -4416,17 +4453,12 @@ function startDisplayNetServer(displayId, port) {
     ns.server    = server;
     ns.lastError = null;
     try {
-      if (!displayNetBonjour) displayNetBonjour = new Bonjour((error) => console.warn('[network-display] mDNS error:', error.message));
-      const priorService = displayNetBonjourServices.get(displayId);
-      if (priorService) priorService.stop();
-      const service = displayNetBonjour.publish({
+      displayDiscoveryPublisher.publish(displayId, {
         name: displayId === 0 ? 'Liturgia Worship Program' : `Liturgia Worship Display ${displayId}`,
         type: 'liturgia-display',
         port,
         txt: { displayId: String(displayId), version: app.getVersion(), protocol: '1', ...(displayId === 0 ? { styleToken: programStyleToken } : {}) }
       });
-      service.on('error', (error) => console.warn('[network-display] mDNS publish failed:', error.message));
-      displayNetBonjourServices.set(displayId, service);
     } catch (error) {
       console.warn('[network-display] Could not advertise display over mDNS:', error.message);
     }
@@ -4441,15 +4473,7 @@ function startDisplayNetServer(displayId, port) {
 function stopDisplayNetServer(displayId) {
   const ns = displayNetServers.get(displayId);
   if (!ns) return;
-  const mdnsService = displayNetBonjourServices.get(displayId);
-  if (mdnsService) {
-    try { mdnsService.stop(); } catch (_) {}
-    displayNetBonjourServices.delete(displayId);
-    if (!displayNetBonjourServices.size && displayNetBonjour) {
-      try { displayNetBonjour.destroy(); } catch (_) {}
-      displayNetBonjour = null;
-    }
-  }
+  displayDiscoveryPublisher.remove(displayId);
   if (ns.framePublisher) ns.framePublisher.stop();
   for (const socket of new Set([...ns.clients, ...ns.programClients])) {
     try { socket.write(Buffer.from([0x88, 0x02, 0x03, 0xe8])); socket.destroy(); } catch (_) {}
