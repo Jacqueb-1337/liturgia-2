@@ -1,5 +1,12 @@
 # Changelog
 
+## 6.1.44 - 2026-12-12
+
+- feat: bind live displays to a specific monitor or Windows physical output connector.
+- fix: retain disconnected display assignments and restore live windows only on the intended display.
+- fix: advertise Worship on usable LAN interfaces and recover discovery after network changes.
+- test: cover display identity, output replacement, ambiguous monitors and LAN publisher recovery.
+
 ## 6.1.42 - 2026-12-12
 
 - fix: verify Windows Stream firewall rules from the normal user session using the firewall COM API.
