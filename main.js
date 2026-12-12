@@ -1806,13 +1806,13 @@ ipcMain.handle('remote-stream-dock',async(event,action)=>{
    const data=await r.json();if(!r.ok)throw Error(data.error||'Stream action failed');return data;
   };
   const status=await send({action:action.action==='mixer-status'?'mixer-status':'status',thumbnails:action.action==='status'&&action.thumbnails===true}),ns=displayNetServers.get(0);
-  let connected=false;
+  let connected=false,reason=!status.programConnected?'Select this Worship Program in Stream.':!ns?'Enable the Worship network Program display.':'Stream is connected to another Program or the connection is not ready.';
   if(status.programConnected&&ns&&[...ns.programClients].some(s=>!s.destroyed)){
    const target=new URL(status.programStreamUrl);
    const hosts=['localhost','127.0.0.1','[::1]',...Object.values(os.networkInterfaces()).flat().filter(Boolean).map(x=>x.address)];
-   connected=['ws:','wss:'].includes(target.protocol)&&target.pathname==='/program-stream'&&Number(target.port||80)===Number(ns.port)&&hosts.includes(target.hostname);
+   connected=['ws:','wss:'].includes(target.protocol)&&target.pathname==='/program-stream'&&Number(target.port||(target.protocol==='wss:'?443:80))===Number(ns.port)&&hosts.includes(target.hostname);
   }
-  if(action.action==='mixer-status'&&connected)return {...await send({action:'mixer-status',active:true,programStreamUrl:status.programStreamUrl}),available:true,connected};if(['status','mixer-status'].includes(action.action))return {...status,available:true,connected};
+  if(action.action==='mixer-status'&&connected)return {...await send({action:'mixer-status',active:true,programStreamUrl:status.programStreamUrl}),available:true,connected};if(['status','mixer-status'].includes(action.action))return {...status,available:true,connected,connectionReason:connected?'':reason};
   if(!connected)throw Error('Stream is not connected to this Worship instance');
   return {available:true,connected:true,...await send({...action,programStreamUrl:status.programStreamUrl})};
  }catch(e){return {available:false,error:e.message};}
