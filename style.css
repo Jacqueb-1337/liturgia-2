@@ -3460,3 +3460,5 @@ body.dark-theme #song-display .song-verse-block.selected:hover { background:#007
 .presentation-exclusion-card p{font-size:12px;color:#b6c7de;margin:0}
 .presentation-exclusion-card label{display:flex;align-items:center;gap:10px;font-size:13px;cursor:pointer}
 .presentation-exclusion-actions{display:flex;justify-content:flex-end;gap:8px;border-top:1px solid #465570;padding-top:12px}
+
+#remote-stream-dock.stream-dock-disconnected{opacity:.65;filter:saturate(.35)}.stream-dock-connection-note{padding:10px;color:inherit;line-height:1.4}
