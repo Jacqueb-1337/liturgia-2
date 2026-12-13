@@ -1,5 +1,11 @@
 # Changelog
 
+## 6.1.45 - 2026-12-12
+
+- fix: keep backgrounds unblurred while Clear is active, including periodic license refreshes and video playback.
+- fix: improve desktop remote verse and schedule layout and Stream dock connection status (PR #9).
+- feat: pair and control Liturgia Stream securely across computers on the LAN (PR #10).
+
 ## 6.1.44 - 2026-12-12
 
 - feat: bind live displays to a specific monitor or Windows physical output connector.
