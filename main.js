@@ -3898,6 +3898,20 @@ ipcMain.on('update-live-window', (event, data) => {
     if (typeof mediaPath === 'string' && path.isAbsolute(mediaPath) && !/^https?:\/\//i.test(mediaPath)) {
       ns.allowedMediaPaths.set(path.resolve(mediaPath), Date.now());
     }
+    // Only register imported, currently presented widget backgrounds.
+    if(displayData?.obsWidgetVisible===true&&typeof displayData.obsWidgetUrl==='string'){
+      try{
+        const u=new URL(displayData.obsWidgetUrl,'http://localhost');
+        if(u.origin==='http://localhost'&&u.pathname==='/obs/designer/index.html'){
+          const d=require('./obs/designer/design').normalize(u.searchParams.get('design'));
+          if(d?.background.mode==='image'&&d.background.imagePath){
+            const base=path.resolve(app.getPath('userData'),'widget-backgrounds');
+            const file=path.resolve(d.background.imagePath),rel=path.relative(base,file);
+            if(/^[0-9a-f-]{36}\.(png|jpg|webp|bmp)$/i.test(rel))ns.allowedMediaPaths.set(file,Date.now());
+          }
+        }
+      }catch{}
+    }
     const mediaCutoff = Date.now() - 10 * 60 * 1000;
     for (const [allowedPath, seenAt] of ns.allowedMediaPaths) {
       if (seenAt < mediaCutoff) ns.allowedMediaPaths.delete(allowedPath);

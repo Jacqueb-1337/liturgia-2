@@ -1,0 +1,27 @@
+
+#local-widget-modal .color-editor-content.wd-expanded{width:1000px;max-width:96%;max-height:94vh}
+.wd-shell{margin:14px 0;color:#e8eef9;background:#111925;padding:12px;border:1px solid #304158;border-radius:12px}
+.wd-toolbar{display:flex;gap:8px;margin-bottom:8px}
+.wd-button,.wd-layer-name{background:#263345;color:#edf1f7;border:1px solid #43556c;border-radius:6px;padding:6px 10px;font:inherit;cursor:pointer}
+.wd-button[aria-pressed=true]{background:#285b99;border-color:#78aef4}
+.wd-button:disabled{opacity:.45;cursor:default}
+.wd-workspace{display:grid;grid-template-columns:150px minmax(0,1fr);gap:10px}
+.wd-workspace[hidden],.wd-shell [hidden]{display:none!important}
+.wd-layer-list{display:flex;flex-direction:column;gap:5px}
+.wd-heading{font-size:12px;color:#b5c1d3;padding:5px}
+.wd-row{display:flex;gap:4px;align-items:center}
+.wd-layer-name{flex:1;min-width:0;text-align:left}
+.wd-row .wd-button{padding:6px 7px}
+.wd-stage-wrap{min-width:0;display:flex;align-items:center;background:#222b36;border-radius:8px;padding:8px}
+.wd-stage{width:100%;aspect-ratio:16/9;background:repeating-conic-gradient(#29313d 0% 25%,#1d2530 0% 50%) 0/20px 20px;touch-action:none;user-select:none}
+.wd-stage [data-widget-layer]{cursor:move}
+.wd-stage .wd-selected{outline:1px solid #8ab4f8;overflow:visible!important}
+.wd-resize{position:absolute;right:0;bottom:0;width:12px;height:12px;border:1px solid #fff;background:#568de5;cursor:nwse-resize}
+#source-inspector{z-index:2200!important;--surface:#17212e;--border:#425369;--text:#f2f5fa;--muted:#aab9cc;color:var(--text)}
+#source-inspector .inspector-header button{background:#263345;color:#edf1f7;border:1px solid #43556c;border-radius:6px}
+#source-inspector .wd-field{display:flex;flex-direction:column;gap:4px;margin:8px 0;font-size:12px;color:#c9d4e5}
+#source-inspector .wd-field input:not([type=range]),#source-inspector textarea{background:#101823;color:#f4f7ff;border:1px solid #425369;border-radius:5px;padding:6px;box-sizing:border-box;max-width:100%}
+#source-inspector .wd-field input[type=range]{width:100%}
+#source-inspector .wd-choices{display:flex;gap:4px;flex-wrap:wrap}
+#source-inspector .wd-stops{padding:6px;background:#101823;border-radius:6px}
+@media(max-width:620px){.wd-workspace{grid-template-columns:1fr}.wd-layer-list{max-height:140px;overflow:auto}}

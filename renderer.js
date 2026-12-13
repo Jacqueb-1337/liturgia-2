@@ -9831,6 +9831,16 @@ async function populateLocalWidgetDisplayExclusions(media) {
   }
 }
 
+let widgetDesigner=null;const widgetDesignModel=require('./obs/designer/design');
+async function importWidgetBackground(file){
+ const ext={'image/png':'.png','image/jpeg':'.jpg','image/webp':'.webp','image/bmp':'.bmp'}[file.type];
+ if(!ext||file.size>25*1024*1024)throw Error('Choose a PNG, JPEG, WebP or BMP under 25 MB.');
+ const decoded=await createImageBitmap(file);decoded.close();
+ const dir=path.join(await ipcRenderer.invoke('get-user-data-path'),'widget-backgrounds');
+ await fs.promises.mkdir(dir,{recursive:true});
+ const dest=path.join(dir,require('crypto').randomUUID()+ext);
+ await fs.promises.writeFile(dest,Buffer.from(await file.arrayBuffer()));return dest;
+}
 function openLocalWidgetModal(mediaIndex = null) {
   editingMediaIndex = mediaIndex;
   const modal = document.getElementById('local-widget-modal');
@@ -9856,7 +9866,7 @@ function openLocalWidgetModal(mediaIndex = null) {
   syncLocalWidgetLayoutEditorVisibility();
 }
 
-function closeLocalWidgetModal() {
+function closeLocalWidgetModal() {widgetDesigner?.close();
   const modal = document.getElementById('local-widget-modal');
   if (modal) modal.classList.remove('active');
   editingMediaIndex = null;
@@ -9866,7 +9876,7 @@ function buildLocalWidgetUrl(media) {
   return buildLocalWidgetFileUrl(media);
 }
 
-function buildLocalWidgetFileUrl(media) {
+function buildLocalWidgetFileUrl(media) {if(widgetDesignModel.normalize(media?.params?.design,media?.kind)){const p=new URLSearchParams({...media.params,kind:media.kind});const img=widgetDesignModel.normalize(media.params.design,media.kind).background.imagePath;if(img)p.set('imageUrl',pathToFileURL(img).toString());return pathToFileURL(path.join(__dirname,'obs','designer','index.html')).toString()+'?'+p.toString();}
   if (!media || !media.kind) return '';
   const filePath = {
     timer: path.join(__dirname, 'obs', 'timers', '1', 'index.html'),
@@ -9880,7 +9890,7 @@ function buildLocalWidgetFileUrl(media) {
   return query ? base + '?' + query : base;
 }
 
-function buildLocalWidgetNetworkUrl(media) {
+function buildLocalWidgetNetworkUrl(media) {if(widgetDesignModel.normalize(media?.params?.design,media?.kind)){const p=new URLSearchParams({...media.params,kind:media.kind});const img=widgetDesignModel.normalize(media.params.design,media.kind).background.imagePath;if(img)p.set('imageUrl','/media?path='+encodeURIComponent(img));return '/obs/designer/index.html?'+p.toString();}
   if (!media || !media.kind) return '';
   const relPath = {
     timer: '/obs/timers/1/index.html',
@@ -9936,6 +9946,7 @@ function loadLocalWidgetFields(media) {
     setChoiceGroupValue('local-widget-alert-align', media.params?.boxAlign ?? 'center');
     setChoiceGroupValue('local-widget-alert-transition-out', media.params?.transitionOut ?? 'fade');
   }
+  widgetDesigner?.load(kind,media.params?.design);
   updateLocalWidgetPreview();
 }
 
@@ -10012,6 +10023,7 @@ function updateLocalWidgetPreview() {
     media.params.boxAlign = getChoiceGroupValue('local-widget-alert-align') || 'center';
     media.params.transitionOut = getChoiceGroupValue('local-widget-alert-transition-out') || 'fade';
   }
+  widgetDesigner?.setParams(media.params);const customDesign=widgetDesigner?.serialize();if(customDesign)media.params.design=customDesign;
   const url = buildLocalWidgetUrl(media);
   const bust = Date.now().toString(36);
   preview.src = url ? `${url}${url.includes('?') ? '&' : '?'}_cb=${bust}` : 'about:blank';
@@ -10084,6 +10096,7 @@ async function saveLocalWidgetItem() {
     }
   }
   const excludedDisplays=[...document.querySelectorAll('#local-widget-excluded-displays input[type="checkbox"]:checked')].map(input=>input.value);
+  const customDesign=widgetDesigner?.serialize();if(customDesign)params.design=customDesign;
   const item = { name, type: 'OBS_WIDGET', kind, params, layout, excludedDisplays, size: '-', addedDate: new Date().toISOString() };
   if (editingMediaIndex !== null) allMedia[editingMediaIndex] = { ...allMedia[editingMediaIndex], ...item };
   else allMedia.push(item);
@@ -10092,7 +10105,7 @@ async function saveLocalWidgetItem() {
   closeLocalWidgetModal();
 }
 
-function initLocalWidgetModal() {
+function initLocalWidgetModal() {widgetDesigner=require('./lib/widgetDesigner').createWidgetDesigner(document.getElementById('local-widget-designer'),{importImage:importWidgetBackground});
   const modal = document.getElementById('local-widget-modal');
   if (!modal) return;
   document.getElementById('local-widget-modal-close').addEventListener('click', closeLocalWidgetModal);

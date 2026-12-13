@@ -1,5 +1,12 @@
 # Changelog
 
+## 6.1.46 - 2026-12-13
+
+- feat: customize OBS widgets with editable text, timer variables, backgrounds, gradients and managed images.
+- feat: morph widget property buttons into movable, resizable floating inspectors and back.
+- fix: preserve transparency and background cropping in shared widget rendering.
+- fix: package only runtime assets; exclude previous builds, server projects and development artifacts.
+
 ## 6.1.45 - 2026-12-12
 
 - fix: keep backgrounds unblurred while Clear is active, including periodic license refreshes and video playback.

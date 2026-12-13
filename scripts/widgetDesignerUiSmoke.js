@@ -1,0 +1,15 @@
+const {app,BrowserWindow}=require('electron'),fs=require('fs'),path=require('path'),os=require('os'),a=require('assert/strict');
+const root=path.resolve(__dirname,'..'),tmp=fs.mkdtempSync(path.join(os.tmpdir(),'worship-widget-ui-'));app.setPath('userData',tmp);
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{await app.whenReady();const w=new BrowserWindow({width:1200,height:850,show:false,webPreferences:{nodeIntegration:true,contextIsolation:false,backgroundThrottling:false}});
+const file=path.join(tmp,'test.html');fs.writeFileSync(file,'<!doctype html>'+['style.css','remote-dock.css','widget-inspector.css','widget-designer.css'].map(p=>'<link rel="stylesheet" href="'+require('url').pathToFileURL(path.join(root,p))+'">').join('')+'<div id="local-widget-modal" class="color-editor-backdrop active"><div class="color-editor-content"><div id="designer"></div></div></div>');
+await w.loadFile(file);const run=s=>w.webContents.executeJavaScript(s,true);await run('window.wd=require('+JSON.stringify(path.join(root,'lib/widgetDesigner.js'))+').createWidgetDesigner(document.getElementById("designer"));wd.load("timer",null);true');
+await run("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Customize design').click()");await wait(250);await run("document.querySelector('[data-widget-info=\"-1\"]').click()");await wait(700);
+const state=()=>run("({owned:document.querySelector('[data-widget-info=\"-1\"]').hasAttribute('data-morph-owned'),hidden:document.querySelector('#source-inspector').hidden})");
+a.deepEqual(await state(),{owned:true,hidden:false});
+a.equal(await run("(()=>{const b=document.querySelector('#source-inspector button[aria-label=Done]'),r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})()"),true);
+a.notEqual(await run("getComputedStyle(document.querySelector('#source-inspector')).backgroundColor"),'rgba(0, 0, 0, 0)');
+await run("document.querySelector('#source-inspector button[aria-label=Done]').click()");await wait(700);
+a.deepEqual(await state(),{owned:false,hidden:true});
+console.log('PASS Worship widget inspector morph fixture');app.exit(0);
+})().catch(e=>{console.error(e);app.exit(1)});
