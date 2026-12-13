@@ -280,9 +280,11 @@
       const _bgType = _bg ? _bg.type : null;
       const _bgIsVideo = _bgType && ['MP4','WEBM','OGG','MOV','AVI'].includes(_bgType);
       const _bgIsGif   = _bgType === 'GIF';
-      const _rwGlobal  = (window.currentContent.styles && window.currentContent.styles.global) || {};
-      const _rwOverlay = _rwGlobal.overlayOpacity !== undefined ? _rwGlobal.overlayOpacity : 0.4;
-      const _rwBlur    = parseFloat(_rwGlobal.bgBlur) || 0;
+      const refreshToken = liveRenderToken;
+      const refreshContent = isClearMode ? createLiveClearPresentation(window.currentContent) : window.currentContent;
+      const _rwGlobal = refreshContent.styles?.global || {};
+      const _rwOverlay = isClearMode ? 0 : (_rwGlobal.overlayOpacity !== undefined ? _rwGlobal.overlayOpacity : 0.4);
+      const _rwBlur = isClearMode ? 0 : (parseFloat(_rwGlobal.bgBlur) || 0);
 
       // VIDEO: the rAF draw-loop owns bgCtx every frame — do NOT cancel it or write to
       // bgCtx, or the text will be erased on the very next frame.  Just restore textCtx.
@@ -320,7 +322,8 @@
       // Static backgrounds: cancel any leftover animation, render to offscreen, restore both layers
       if (currentAnimationFrameId) { cancelAnimationFrame(currentAnimationFrameId); currentAnimationFrameId = null; }
       const off = document.createElement('canvas'); off.width = width; off.height = height;
-      await renderBackgroundToCanvas(window.currentContent, off);
+      await renderBackgroundToCanvas(refreshContent, off);
+      if (refreshToken !== liveRenderToken || isBlackMode || !!refreshContent.clearPresentation !== isClearMode) return;
       ctx.drawImage(off, 0, 0);
       drawLicenseWatermark();
       if (isClearMode) {
@@ -1433,10 +1436,14 @@
                 }
                 w = bgVideo.videoWidth * scale; h = bgVideo.videoHeight * scale;
                 x = (width - w) / 2; y = (height - h) / 2;
-                if (_bgBlur > 0) bgCtx.filter = `blur(${_bgBlur * _normScale}px)`;
+                const videoStyle = currentRenderContent?.styles?.global || {};
+                const rawVideo = isClearMode || !!currentRenderContent?.clearPresentation || !!currentRenderContent?.isMedia;
+                const videoBlur = rawVideo ? 0 : (parseFloat(videoStyle.bgBlur) || 0);
+                const videoOverlay = rawVideo ? 0 : (videoStyle.overlayOpacity ?? 0.4);
+                bgCtx.filter = videoBlur > 0 ? `blur(${videoBlur * canvas.height / 1080}px)` : 'none';
                 bgCtx.drawImage(bgVideo, x, y, w, h);
                 bgCtx.filter = 'none';
-                bgCtx.fillStyle = `rgba(0,0,0,${_overlayOpacity})`;
+                bgCtx.fillStyle = `rgba(0,0,0,${videoOverlay})`;
                 bgCtx.fillRect(0, 0, width, height);
                 drawLicenseWatermark();
               }
@@ -2210,46 +2217,8 @@
       }
 
       if (isClearMode) {
-        // Keep background visible but no text
-        const width = canvas.width;
-        const height = canvas.height;
-        {
-          const _cmMedia = window.currentContent && window.currentContent.backgroundMedia ? window.currentContent.backgroundMedia : null;
-          if (_cmMedia && _cmMedia.type === 'COLOR') {
-            clearGifBg();
-            ctx.fillStyle = '#000';
-            ctx.fillRect(0, 0, width, height);
-            applyColorToCanvas(ctx, _cmMedia.color, width, height);
-          } else if (_cmMedia && _cmMedia.type === 'GIF') {
-            setGifBg(_cmMedia.path, _cmMedia);
-            ctx.clearRect(0, 0, width, height);
-            ctx.fillStyle = 'rgba(0,0,0,0.4)';
-            ctx.fillRect(0, 0, width, height);
-          } else if (_cmMedia && isStaticImageType(_cmMedia.type)) {
-            clearGifBg();
-            ctx.fillStyle = '#000';
-            ctx.fillRect(0, 0, width, height);
-            const bgImg = new Image();
-            bgImg.onload = () => {
-              drawImageWithSettings(ctx, bgImg, width, height, {
-                bgSize: _cmMedia.bgSize || 'cover',
-                bgRepeat: _cmMedia.bgRepeat || 'no-repeat',
-                bgPosition: _cmMedia.bgPosition || 'center'
-              });
-            };
-            bgImg.src = _fileUrlFor(_cmMedia.path);
-          } else {
-            clearGifBg();
-            ctx.fillStyle = '#000';
-            ctx.fillRect(0, 0, width, height);
-          }
-        }
-        currentRenderContent = {
-          ...window.currentContent,
-          number: '',
-          text: '',
-          reference: ''
-        };
+        const clearPresentation = createLiveClearPresentation(window.currentContent);
+        if (clearPresentation) renderContent(clearPresentation);
         return;
       }
 
