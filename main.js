@@ -284,6 +284,7 @@ let liveTargetsActive=false;
 // Per-display network display servers
 // Map<displayId, {server, clients:Set, port, lastPayload, lastMode, lastError}>
 const displayNetServers = new Map();
+const networkStreamControl=require('./lib/networkStreamControl');
 const programStyleToken = crypto.randomBytes(32).toString('hex');
 let streamProgramFirewallStatus = { success: false, active: null, message: 'Windows network access has not been checked.' };
 const displayDiscoveryPublisher=require('./lib/displayDiscoveryPublisher').createPublisher({Bonjour,onError:error=>console.warn('[network-display] mDNS:',error.message)});
@@ -1796,9 +1797,10 @@ ipcMain.handle('remote-set-access-mode',async(event,mode)=>{
 });
 ipcMain.handle('remote-stream-dock',async(event,action)=>{
  if(event.sender!==mainWindow?.webContents)throw Error('Unauthorized');
- const allowed=['status','mixer-status','focus','preview-scene','take-scene','mute','gain','monitor','edit-fx','start','stop'];
+ const allowed=['status','mixer-status','focus','preview-scene','take-scene','mute','gain','monitor','edit-fx','start','stop','pair'];
  if(!allowed.includes(action?.action))throw Error('Unsupported Stream action');
  try{
+  const network=await displayNetServers.get(0)?.streamControl?.request(action);if(network)return network;if(action.peerId||action.action==='pair')return {available:false,error:'Network Stream disconnected'};
   const endpoint=JSON.parse(await fs.promises.readFile(path.join(app.getPath('appData'),'LiturgiaLocalControl','stream.json'),'utf8'));
   if(!Number.isInteger(endpoint.port)||endpoint.port<1024||endpoint.port>65535||! /^[a-f0-9]{64}$/.test(endpoint.token))throw Error('Invalid Stream endpoint');
   const send=async payload=>{
@@ -4387,7 +4389,9 @@ function startDisplayNetServer(displayId, port) {
     res.writeHead(404); res.end('Not found');
   });
 
+  if(displayId===0)ns.streamControl=networkStreamControl.server();
   server.on('upgrade', (req, socket, _head) => {
+    if(displayId===0&&req.url==='/stream-control'){ns.streamControl.upgrade(req,socket,_head);return;}
     // Keep the Program frame stream separate from the existing state receiver.
     const programStream = displayId === 0 && req.url === '/program-stream';
     if (!programStream && req.url !== '/' && req.url !== '') { socket.destroy(); return; }
@@ -4474,6 +4478,7 @@ function stopDisplayNetServer(displayId) {
   const ns = displayNetServers.get(displayId);
   if (!ns) return;
   displayDiscoveryPublisher.remove(displayId);
+  ns.streamControl?.close();
   if (ns.framePublisher) ns.framePublisher.stop();
   for (const socket of new Set([...ns.clients, ...ns.programClients])) {
     try { socket.write(Buffer.from([0x88, 0x02, 0x03, 0xe8])); socket.destroy(); } catch (_) {}
