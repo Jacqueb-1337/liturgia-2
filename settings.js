@@ -1155,19 +1155,20 @@ function initAiTab(settings) {
     }
     if (ui.statusPill) {
       ui.statusPill.classList.remove('tone-ok', 'tone-warn', 'tone-err');
-      const online = !!status.portOpen;
-      const ready = !!status.modelReady;
+      const online = !!status.portOpen || (!!status.processRunning && !!status.modelReady);
+      const ready = !!status.modelReady && online;
+      const failed = /model-error|model-load-failed|sidecar-exited/.test(String(status.statusMessage || ''));
       let tone = 'tone-warn';
       let label = 'Starting';
       if (status.aiDisabled) {
         tone = 'tone-warn';
         label = 'Disabled';
-      } else if (!online) {
-        tone = 'tone-err';
-        label = 'Offline';
       } else if (ready) {
         tone = 'tone-ok';
         label = 'Ready';
+      } else if (failed && !status.processRunning) {
+        tone = 'tone-err';
+        label = 'Offline';
       }
       ui.statusPill.textContent = label;
       ui.statusPill.classList.add(tone);
@@ -1183,7 +1184,7 @@ function initAiTab(settings) {
     }
 
     if (ui.endpoint) {
-      ui.endpoint.textContent = status.sidecarWsUrl || 'ws://127.0.0.1:8765/transcribe';
+      ui.endpoint.textContent = status.sidecarWsUrl || 'local://parakeet';
     }
 
     if (ui.log && status.diagnosticLog) {
@@ -1201,7 +1202,7 @@ function initAiTab(settings) {
     }
 
     if (ui.downloadRow) {
-      const downloading = status.statusMessage === 'downloading-vosk-model' || status.downloadProgress != null || (status.downloadBytes || 0) > 0;
+      const downloading = String(status.statusMessage || '').startsWith('downloading') || status.downloadProgress != null || (status.downloadBytes || 0) > 0;
       if (downloading) {
         ui.downloadRow.classList.add('active');
         const percent = typeof status.downloadProgress === 'number'
@@ -1457,15 +1458,15 @@ function initAiTab(settings) {
     ui.modelApply.addEventListener('click', async () => {
       if (!runtime.setSidecarModelSize) return;
       ui.modelApply.disabled = true;
-      const size = ui.modelSelect ? ui.modelSelect.value : 'small';
+      const size = ui.modelSelect ? ui.modelSelect.value : 'parakeet';
       setActionStatus('Applying model…', 'warn');
       try {
         const result = await runtime.setSidecarModelSize(size);
         if (result && result.ok) {
           if (result.status) renderSidecarStatus(result.status);
           await mergeAiSettings({ modelSize: size });
-          setActionStatus(`Model switched to ${size}`, 'ok');
-          logAi(`Requested model switch to ${size}`);
+          setActionStatus('Parakeet model ready', 'ok');
+          logAi('Confirmed Parakeet model');
         } else {
           setActionStatus((result && result.error) || 'Failed to apply model', 'err');
         }

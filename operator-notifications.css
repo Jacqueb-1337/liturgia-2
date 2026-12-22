@@ -81,6 +81,42 @@
   white-space:nowrap;
   letter-spacing:.08px;
 }
+#liturgia-notification-button.has-inline-activity {
+  padding-bottom:9px;
+}
+.lnt-pill-progress {
+  position:absolute;
+  left:10px;
+  right:10px;
+  bottom:4px;
+  height:3px;
+  border-radius:999px;
+  overflow:hidden;
+  opacity:0;
+  pointer-events:none;
+  z-index:3;
+  background:color-mix(in srgb,var(--lnt-progress-color,var(--lnt-highlight)) 20%,transparent);
+  transition:opacity .18s ease;
+}
+#liturgia-notification-button.has-inline-activity .lnt-pill-progress {
+  opacity:1;
+}
+.lnt-pill-progress-fill {
+  display:block;
+  height:100%;
+  width:var(--lnt-progress,0%);
+  border-radius:inherit;
+  background:var(--lnt-progress-color,var(--lnt-highlight));
+  transition:width .22s ease;
+}
+#liturgia-notification-button.is-indeterminate .lnt-pill-progress-fill {
+  width:36%;
+  animation:lnt-progress-slide 1.2s ease-in-out infinite;
+}
+@keyframes lnt-progress-slide {
+  0% { transform:translateX(-115%) }
+  100% { transform:translateX(315%) }
+}
 .lnt-pill-count {
   display:block;
   flex:0 0 11px;
@@ -198,6 +234,25 @@
   line-height:1.5;
   white-space:pre-wrap;
   overflow-wrap:anywhere;
+}
+.liturgia-notification-entry .lnt-progress {
+  margin:2px 0 10px;
+  height:6px;
+  border-radius:999px;
+  overflow:hidden;
+  background:color-mix(in srgb,var(--notice-accent) 16%,transparent);
+}
+.liturgia-notification-entry .lnt-progress-fill {
+  display:block;
+  height:100%;
+  width:var(--progress,0%);
+  border-radius:inherit;
+  background:var(--notice-accent);
+  transition:width .22s ease;
+}
+.liturgia-notification-entry .lnt-progress.is-indeterminate .lnt-progress-fill {
+  width:36%;
+  animation:lnt-progress-slide 1.2s ease-in-out infinite;
 }
 .liturgia-notification-entry summary {cursor:pointer;font-size:12px;opacity:.86}
 .liturgia-notification-entry pre {

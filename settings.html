@@ -980,7 +980,7 @@
       </div>
       <div class="settings-panel" id="panel-ai">
         <h2>Speech Recognition <span style="display:inline-block;vertical-align:middle;font-size:0.55em;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;background:#f59e0b;color:#1a1200;padding:2px 8px;border-radius:999px;margin-left:6px;">Beta</span></h2>
-        <p class="muted-text">All speech recognition and verse suggestions run locally via the bundled Vosk sidecar. Use this tab to monitor the backend, switch models, and test your microphone.</p>
+        <p class="muted-text">All speech recognition and verse suggestions run locally with Parakeet on your computer. No Python install or administrator permission is required. Use this tab to monitor the engine and test your microphone.</p>
         <div class="ai-enable-note muted-text" style="margin-top:0;margin-bottom:12px;">Speech recognition is in early beta. Transcription accuracy may vary, and errors or unexpected behaviour should be expected.</div>
         <div class="ai-enable-row">
           <label class="toggle-label">
@@ -990,32 +990,17 @@
           </label>
           <span id="ai-enable-status" class="ai-enable-status muted-text">Checking…</span>
         </div>
-        <div class="ai-enable-note muted-text">Disabling stops the speech sidecar, microphone meter, and live verse suggestions.</div>
+        <div class="ai-enable-note muted-text">Disabling stops the speech engine, microphone meter, and live verse suggestions.</div>
         <div id="ai-runtime-missing" class="ai-warning">Desktop runtime bridge unavailable. Re-open Settings from the main Liturgia window to manage speech recognition.</div>
         
-        <!-- Python Requirement Warning -->
-        <div id="ai-python-missing" class="ai-warning" style="display: none;">
-          <div style="margin-bottom: 8px;">
-            <strong>Python 3.7+ is required for speech recognition</strong>
-          </div>
-          <div class="muted-text" style="margin-bottom: 12px; font-size: 0.9em;">
-            The speech recognition backend depends on Python and libraries (vosk, websockets, numpy) that are not bundled with Liturgia.
-          </div>
-          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <button id="ai-download-python" class="btn primary">Download Python from python.org</button>
-            <button id="ai-recheck-python" class="btn">Recheck Dependencies</button>
-          </div>
-          <div id="ai-python-status" class="muted-text" style="margin-top: 8px; font-size: 0.9em;"></div>
-        </div>
-
         <div class="ai-grid">
           <section class="ai-card">
-            <h3>Sidecar Status</h3>
+            <h3>Speech Engine</h3>
             <div class="ai-field-row">
               <span id="ai-sidecar-pill" class="ai-status-pill tone-warn">Checking…</span>
-              <span id="ai-model-status-text" class="muted-text">Preparing backend</span>
+              <span id="ai-model-status-text" class="muted-text">Preparing engine</span>
             </div>
-            <div class="muted-text">Endpoint: <span id="ai-sidecar-endpoint">ws://127.0.0.1:8765/transcribe</span></div>
+            <div class="muted-text">Engine: <span id="ai-sidecar-endpoint">local://parakeet</span></div>
             <div class="ai-field-row">
               <button id="ai-ensure-running" class="btn">Ensure Running</button>
               <button id="ai-restart-sidecar" class="btn">Restart Backend</button>
@@ -1025,15 +1010,14 @@
 
           <section class="ai-card">
             <h3>Speech Model</h3>
-            <label class="muted-text" for="ai-model-select">Select offline Vosk model</label>
+            <label class="muted-text" for="ai-model-select">Local speech recognition model</label>
             <div class="ai-field-row">
               <select id="ai-model-select">
-                <option value="small">Small (~50&nbsp;MB, fastest)</option>
-                <option value="medium">Medium (~1.5&nbsp;GB, balanced)</option>
-                <option value="large">Large (~3.5&nbsp;GB, most accurate)</option>
+                <option value="parakeet">Parakeet TDT 0.6B v3 (~641 MB, accurate)</option>
               </select>
               <button id="ai-model-apply" class="btn primary">Apply</button>
             </div>
+            <div class="muted-text">Downloaded automatically on first use. No Python install or elevated permission is needed.</div>
             <div class="ai-field-row">
               <button id="ai-open-model-folder" class="btn">Open Model Folder</button>
             </div>

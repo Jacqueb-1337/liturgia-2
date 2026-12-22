@@ -1,588 +1,128 @@
-const { spawn, exec, execFile } = require('child_process');
+// Local Parakeet speech engine for Liturgia Worship.
+//
+// The old Python/Vosk WebSocket sidecar required Python, pip installs, a local
+// listening port and firewall/UAC repair, and needed a watchdog to revive a
+// process that could wedge after long services. This manager keeps the same
+// public API used by main.js and the settings UI, but runs sherpa-onnx
+// (Parakeet TDT 0.6B v3 INT8 + Silero VAD) inside an Electron utilityProcess.
+// There is no Python, no localhost port and no elevation.
+
+const { EventEmitter } = require('events');
 const path = require('path');
 const fs = require('fs');
-const EventEmitter = require('events');
-const WebSocket = require('ws');
+const crypto = require('crypto');
 
-const HOST = '127.0.0.1';
-const PORT = 8765;
-const ALLOWED_MODEL_SIZES = new Set(['small', 'medium', 'large']);
-const MODEL_DIR_BY_SIZE = {
-  small: 'vosk-model-small-en-us-0.15',
-  medium: 'vosk-model-en-us-0.22',
-  large: 'vosk-model-en-us-0.42-gigaspeech'
-};
+const MODEL_ID = 'parakeet-tdt-0.6b-v3-int8';
+const MODEL_SIZE = 'parakeet';
+const WORKER_RECYCLE_MS = 4 * 60 * 60 * 1000; // recycle a long-lived warm worker
+const WORKER_IDLE_BEFORE_RECYCLE_MS = 2 * 60 * 1000;
+const WORKER_LOAD_TIMEOUT_MS = 90000;
+const STOP_FLUSH_TIMEOUT_MS = 20000;
+
+// Direct file downloads (no archive extraction). Sizes and SHA-256 values were
+// verified against the sherpa-onnx Parakeet TDT 0.6B v3 INT8 release.
+const MODEL_FILES = [
+    {
+        name: 'silero_vad.onnx',
+        size: 643854,
+        sha256: '9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6',
+        url: 'https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx',
+    },
+    {
+        name: 'tokens.txt',
+        size: 93939,
+        sha256: 'd58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d',
+        url: 'https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main/tokens.txt',
+    },
+    {
+        name: 'decoder.int8.onnx',
+        size: 11845274,
+        sha256: '0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5',
+        url: 'https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main/decoder.int8.onnx',
+    },
+    {
+        name: 'joiner.int8.onnx',
+        size: 6355277,
+        sha256: 'cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98',
+        url: 'https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main/joiner.int8.onnx',
+    },
+    {
+        name: 'encoder.int8.onnx',
+        size: 653312901,
+        sha256: '269c3819b33395c9a85b68afa6378d76cb52ccb2f38cb9e657285c23e0a1ebe8',
+        url: 'https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main/encoder.int8.onnx',
+    },
+];
+const MODEL_TOTAL_BYTES = MODEL_FILES.reduce((sum, file) => sum + file.size, 0);
 
 function normalizeModelSize(value) {
-  const next = String(value || '').trim().toLowerCase();
-  return ALLOWED_MODEL_SIZES.has(next) ? next : 'small';
+    // There is one Parakeet model. Legacy settings ("small"/"medium"/"large")
+    // normalize to it so old settings files keep working.
+    return MODEL_SIZE;
 }
 
-function getModelDir(rootDir, size, userDataDir) {
-  const modelDirName = MODEL_DIR_BY_SIZE[normalizeModelSize(size)] || MODEL_DIR_BY_SIZE.small;
-  
-  // If app is installed in Program Files, use AppData for models (writable)
-  const isWindows = process.platform === 'win32';
-  if (isWindows && rootDir.includes('Program Files')) {
-    if (!userDataDir) {
-      // Fallback to environment variable if userDataDir not provided
-      userDataDir = path.join(process.env.APPDATA || process.env.LOCALAPPDATA || path.join(process.env.USERPROFILE, 'AppData', 'Local'), 'Liturgia');
+function getModelDir(userDataDir) {
+    return path.join(userDataDir, 'speech', 'models', MODEL_ID);
+}
+
+function fileMatchesSpec(filePath, spec) {
+    try {
+        return fs.statSync(filePath).size === spec.size;
+    } catch (_) {
+        return false;
     }
-    return path.join(userDataDir, 'speech', 'models', modelDirName);
-  }
-  
-  // Default: models in installation directory (or AppData on new installs)
-  return path.join(rootDir, 'backend', 'models', modelDirName);
 }
 
-function resolvePythonCandidates(rootDir) {
-  const candidates = [];
-  const isWindows = process.platform === 'win32';
-  
-  // Diagnostic: log PATH for troubleshooting
-  const pathEnv = process.env.PATH || '';
-  console.log(`[python-candidate] Platform: ${process.platform}, PATH length: ${pathEnv.length} chars`);
-  
-  // Try local venv only if it clearly exists (for dev/npm start scenario)
-  const winVenv = path.join(rootDir, '.venv', 'Scripts', 'python.exe');
-  const posixVenv = path.join(rootDir, '.venv', 'bin', 'python');
-  if (isWindows && fs.existsSync(winVenv)) {
-    console.log(`[python-candidate] Found local .venv: ${winVenv}`);
-    candidates.push({ cmd: winVenv, args: [] });
-  }
-  
-  if (!isWindows && fs.existsSync(posixVenv)) {
-    console.log(`[python-candidate] Found local .venv: ${posixVenv}`);
-    candidates.push({ cmd: posixVenv, args: [] });
-  }
-  
-  // Fall back to system Python (primary method for production)
-  candidates.push({ cmd: 'python', args: [] });
-  candidates.push({ cmd: 'python3', args: [] });
-  if (isWindows) {
-    candidates.push({ cmd: 'py', args: ['-3'] });
-  }
-  
-  console.log(`[python-candidate] Trying candidates: ${candidates.map(c => c.cmd).join(', ')}`);
-  return candidates;
+function modelFilesComplete(modelDir, specs = MODEL_FILES) {
+    return specs.every((spec) => fileMatchesSpec(path.join(modelDir, spec.name), spec));
 }
 
-function safeTerminate(ws) {
-  try {
-    if (ws && ws.readyState === WebSocket.OPEN) ws.close();
-    else if (ws && ws.readyState === WebSocket.CONNECTING) ws.terminate();
-  } catch (err) {
-    console.warn('[speech-sidecar] ws cleanup failed', err.message || err);
-  }
-}
-
-function execSync(cmd, args = [], options = {}) {
-  const { execSync: nodeExecSync } = require('child_process');
-  const cmdLine = [cmd, ...args].map(arg => {
-    // Properly quote arguments on Windows if they contain spaces
-    if (process.platform === 'win32' && arg.includes(' ')) {
-      return `"${arg.replace(/"/g, '\\"')}"`;
-    }
-    return arg;
-  }).join(' ');
-  return nodeExecSync(cmdLine, { encoding: 'utf8', ...options }).trim();
-}
-
-async function checkAndInstallDependencies(pythonCmd) {
-  try {
-    // Check if required packages are installed
-    const requiredPackages = ['vosk', 'websockets', 'numpy'];
-    const missingPackages = [];
-    
-    for (const pkg of requiredPackages) {
-      try {
-        const { execSync: nodeExecSync } = require('child_process');
-        nodeExecSync(`"${pythonCmd}" -m pip show ${pkg}`, { encoding: 'utf8', stdio: 'pipe' });
-      } catch {
-        missingPackages.push(pkg);
-      }
-    }
-    
-    if (missingPackages.length === 0) {
-      console.log('[speech-sidecar] all dependencies already installed');
-      return { success: true, message: 'All dependencies installed' };
-    }
-    
-    console.log(`[speech-sidecar] installing missing packages: ${missingPackages.join(', ')}`);
-    
-    // Install missing packages - properly handle all platforms
-    const { execSync: nodeExecSync } = require('child_process');
-    const pkgList = missingPackages.join(' ');
-    nodeExecSync(`"${pythonCmd}" -m pip install ${pkgList}`, { 
-      encoding: 'utf8',
-      stdio: 'pipe',
-      maxBuffer: 10 * 1024 * 1024 // 10MB buffer for large outputs
+function sha256File(filePath) {
+    return new Promise((resolve, reject) => {
+        const hash = crypto.createHash('sha256');
+        const stream = fs.createReadStream(filePath);
+        stream.on('error', reject);
+        stream.on('data', (chunk) => hash.update(chunk));
+        stream.on('end', () => resolve(hash.digest('hex')));
     });
-    
-    console.log('[speech-sidecar] dependency installation completed');
-    return { success: true, message: `Installed: ${missingPackages.join(', ')}` };
-  } catch (err) {
-    const errorMsg = err.message || String(err);
-    console.error('[speech-sidecar] dependency installation failed:', errorMsg);
-    return { 
-      success: false, 
-      message: `Failed to install dependencies: ${errorMsg}. Please install manually: python -m pip install vosk websockets numpy` 
-    };
-  }
+}
+
+function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 class SpeechSidecarManager extends EventEmitter {
-  constructor(options = {}) {
-    super();
-    this.host = options.host || HOST;
-    this.port = options.port || PORT;
-    
-    // Handle ASAR unpacking - if __dirname is inside app.asar, redirect to app.asar.unpacked
-    let rootDir = options.rootDir || path.resolve(__dirname);
-    if (rootDir.includes('.asar' + path.sep)) {
-      rootDir = rootDir.replace(path.sep + 'app.asar' + path.sep, path.sep + 'app.asar.unpacked' + path.sep);
-    }
-    this.rootDir = rootDir;
-    this.userDataDir = options.userDataDir; // Optional: for redirecting models in Program Files
-    this.modelSize = normalizeModelSize(options.modelSize || 'small');
-    this.sidecarProcess = null;
-    this.expectedExitPid = null;
-    this.restartTimer = null;
-    this.appQuitting = false;
-    this.isStartingProcess = false; // Prevent concurrent startProcess calls
-    // Backoff tracking (prevent thrashing when spawn keeps failing)
-    this.consecutiveSpawnFailures = 0;
-    this.spawnFailureBackoffUntil = 0;
-    // Model-error auto-restart tracking (port open but model failed to load)
-    this.modelErrorRetries = 0;
-    // Diagnostic log buffer
-    this.logBuffer = [];
-    this.maxLogSize = 200;
-
-    this.state = {
-      processRunning: false,
-      managedProcess: false,
-      portOpen: false,
-      modelReady: false,
-      downloadProgress: null,
-      downloadBytes: 0,
-      downloadTotalBytes: 0,
-      statusMessage: 'sidecar-not-started',
-      lastError: '',
-      runtimeCommand: '',
-      modelSize: this.modelSize,
-      modelDownloadDir: getModelDir(this.rootDir, this.modelSize, this.userDataDir),
-      restarting: false,
-      lastStartAt: 0
-    };
-  }
-
-  getStatus() {
-    return {
-      ...this.state,
-      modelSize: this.modelSize,
-      modelDownloadDir: getModelDir(this.rootDir, this.modelSize, this.userDataDir),
-      sidecarWsUrl: `ws://${this.host}:${this.port}/transcribe`,
-      diagnosticLog: this.logBuffer.join('\n')
-    };
-  }
-
-  addLog(message) {
-    const timestamp = new Date().toLocaleTimeString();
-    const entry = `[${timestamp}] ${message}`;
-    this.logBuffer.push(entry);
-    if (this.logBuffer.length > this.maxLogSize) {
-      this.logBuffer.shift();
-    }
-    console.log(entry);
-  }
-
-  updateState(patch) {
-    this.state = { ...this.state, ...patch };
-    if (!this.state.modelDownloadDir) {
-      this.state.modelDownloadDir = getModelDir(this.rootDir, this.modelSize, this.userDataDir);
-    }
-    this.emit('status', this.getStatus());
-  }
-
-  async checkPortOpen(timeoutMs = 1500) {
-    return new Promise((resolve) => {
-      let resolved = false;
-      const done = (value) => {
-        if (resolved) return;
-        resolved = true;
-        try { safeTerminate(ws); } catch (_) {}
-        resolve(value);
-      };
-
-      const ws = new WebSocket(`ws://${this.host}:${this.port}/transcribe`, { handshakeTimeout: timeoutMs });
-      const timer = setTimeout(() => done(false), timeoutMs);
-
-      ws.once('open', () => {
-        clearTimeout(timer);
-        done(true);
-      });
-
-      ws.once('error', () => {
-        clearTimeout(timer);
-        done(false);
-      });
-    });
-  }
-
-  scheduleUnexpectedRestart() {
-    if (this.appQuitting || this.restartTimer) return;
-    this.restartTimer = setTimeout(() => {
-      this.restartTimer = null;
-      if (this.appQuitting || this.sidecarProcess) return;
-      this.startProcess();
-    }, 1500);
-  }
-
-  async cleanupPortIfNeeded() {
-    const { promisify } = require('util');
-    const execAsync = promisify(exec);
-    
-    try {
-      if (process.platform === 'win32') {
-        // On Windows, use netstat to find and kill process using port
-        // Need to wrap in cmd /c to make pipes work
-        try {
-          const { stdout } = await execAsync(`cmd /c netstat -ano | findstr :${this.port}`, { 
-            timeout: 3000,
-            encoding: 'utf8',
-            shell: 'cmd.exe'
-          });
-          
-          if (stdout && stdout.trim()) {
-            // Extract PID from netstat output (last column)
-            const lines = stdout.trim().split('\n');
-            for (const line of lines) {
-              const matches = line.match(/\s+(\d+)\s*$/);
-              if (matches && matches[1]) {
-                const pid = parseInt(matches[1], 10);
-                // Validate: PID must be > 0 and not our own process
-                if (pid > 0 && pid !== process.pid) {
-                  this.addLog(`Found process ${pid} using port ${this.port}, terminating...`);
-                  try {
-                    await execAsync(`taskkill /PID ${pid} /F /T`, { timeout: 2000 });
-                    this.addLog(`Successfully terminated process ${pid}`);
-                    await new Promise(resolve => setTimeout(resolve, 300));
-                  } catch (killErr) {
-                    this.addLog(`Failed to kill process ${pid}: ${killErr.message}`);
-                  }
-                }
-              }
-            }
-          }
-        } catch (netErr) {
-          // netstat might fail if nothing is using the port, that's okay
-          this.addLog(`netstat check (port may be free or netstat failed)`);
+    constructor(options = {}) {
+        super();
+        this.host = 'local';
+        let rootDir = options.rootDir || path.resolve(__dirname);
+        if (rootDir.includes('.asar' + path.sep)) {
+            rootDir = rootDir.replace(path.sep + 'app.asar' + path.sep, path.sep + 'app.asar.unpacked' + path.sep);
         }
-      } else {
-        // On macOS/Linux, use lsof
-        try {
-          const { stdout } = await execAsync(`lsof -i :${this.port} -t`, { 
-            timeout: 3000,
-            encoding: 'utf8'
-          });
-          
-          if (stdout && stdout.trim()) {
-            const pids = stdout.trim().split('\n').filter(p => p && p !== process.pid.toString());
-            for (const pid of pids) {
-              const pidNum = parseInt(pid, 10);
-              // Validate: PID must be > 0
-              if (pidNum > 0) {
-                this.addLog(`Found process ${pidNum} using port ${this.port}, terminating...`);
-                try {
-                  await execAsync(`kill -9 ${pidNum}`, { timeout: 2000 });
-                  this.addLog(`Successfully terminated process ${pidNum}`);
-                  await new Promise(resolve => setTimeout(resolve, 300));
-                } catch (killErr) {
-                  this.addLog(`Failed to kill process ${pidNum}: ${killErr.message}`);
-                }
-              }
-            }
-          }
-        } catch (lsofErr) {
-          // lsof might fail, that's okay - port may be free
-          this.addLog(`lsof check (port may be free or lsof failed)`);
-        }
-      }
-    } catch (err) {
-      this.addLog(`Port cleanup check error: ${err.message}`);
-      // Don't fail startup, just proceed
-    }
-  }
+        this.rootDir = rootDir;
+        this.userDataDir = options.userDataDir || path.join(process.env.APPDATA || process.env.LOCALAPPDATA || process.cwd(), 'Liturgia');
+        this.modelSize = normalizeModelSize(options.modelSize);
+        this.workerPath = path.join(rootDir, 'parakeetWorker.js');
 
-  parseSidecarLogLine(line) {
-    const lower = String(line || '').toLowerCase();
-    if (!lower) return;
-
-    const totalMatch = lower.match(/downloading-vosk-model-total[^\r\n]*bytes=(\d+)/);
-    if (totalMatch) {
-      const downloadTotalBytes = Math.max(0, Number(totalMatch[1]));
-      this.updateState({
-        modelReady: false,
-        statusMessage: 'downloading-vosk-model',
-        downloadTotalBytes,
-        lastError: ''
-      });
-      return;
-    }
-
-    const progressMatch = lower.match(/downloading-vosk-model-progress[^\r\n]*percent=(\d{1,3})(?:[^\r\n]*bytes=(\d+))?(?:[^\r\n]*total=(\d+))?/);
-    if (progressMatch) {
-      const progress = Math.max(0, Math.min(100, Number(progressMatch[1])));
-      const parsedBytes = progressMatch[2] ? Math.max(0, Number(progressMatch[2])) : 0;
-      const parsedTotal = progressMatch[3] ? Math.max(0, Number(progressMatch[3])) : 0;
-      const effectiveTotal = parsedTotal || this.state.downloadTotalBytes || 0;
-      const inferredBytes = effectiveTotal > 0 ? Math.round((progress / 100) * effectiveTotal) : this.state.downloadBytes;
-      this.updateState({
-        modelReady: false,
-        statusMessage: 'downloading-vosk-model',
-        downloadProgress: progress,
-        downloadBytes: Math.max(this.state.downloadBytes || 0, parsedBytes || 0, inferredBytes || 0),
-        downloadTotalBytes: effectiveTotal,
-        lastError: ''
-      });
-      return;
-    }
-
-    const bytesMatch = lower.match(/downloading-vosk-model-bytes[^\r\n]*bytes=(\d+)/);
-    if (bytesMatch) {
-      const downloadBytes = Math.max(0, Number(bytesMatch[1]));
-      this.updateState({
-        modelReady: false,
-        statusMessage: 'downloading-vosk-model',
-        downloadProgress: null,
-        downloadBytes,
-        downloadTotalBytes: this.state.downloadTotalBytes || 0,
-        lastError: ''
-      });
-      return;
-    }
-
-    if (lower.includes('vosk model loaded') || lower.includes('model-ready')) {
-      this.updateState({
-        modelReady: true,
-        statusMessage: 'model-ready',
-        downloadProgress: null,
-        downloadBytes: 0,
-        downloadTotalBytes: 0,
-        lastError: ''
-      });
-      return;
-    }
-
-    if (lower.includes('loading-vosk-model') || lower.includes('initializing sidecar')) {
-      this.updateState({
-        modelReady: false,
-        statusMessage: 'loading-vosk-model',
-        downloadProgress: null,
-        downloadBytes: 0,
-        downloadTotalBytes: 0
-      });
-      return;
-    }
-
-    if (lower.includes('downloading-vosk-model')) {
-      this.updateState({
-        modelReady: false,
-        statusMessage: 'downloading-vosk-model',
-        downloadProgress: this.state.downloadProgress ?? 0,
-        downloadBytes: this.state.downloadBytes ?? 0,
-        downloadTotalBytes: this.state.downloadTotalBytes ?? 0
-      });
-      return;
-    }
-
-    if (lower.includes('vosk preload failed') || lower.includes('model-load-failed')) {
-      this.updateState({
-        modelReady: false,
-        statusMessage: 'model-error',
-        downloadProgress: null,
-        downloadBytes: 0,
-        downloadTotalBytes: 0,
-        lastError: line
-      });
-    }
-  }
-
-  async startProcess() {
-    if (this.isStartingProcess) {
-      this.addLog('startProcess already in progress, skipping concurrent call');
-      return false;
-    }
-    
-    if (this.sidecarProcess) {
-      this.updateState({ processRunning: true, statusMessage: this.state.statusMessage || 'running' });
-      return true;
-    }
-
-    this.isStartingProcess = true;
-    try {
-      return await this._doStartProcess();
-    } finally {
-      this.isStartingProcess = false;
-    }
-  }
-
-  async _doStartProcess() {
-    const scriptPath = path.join(this.rootDir, 'backend', 'server.py');
-    if (!fs.existsSync(scriptPath)) {
-      console.warn('[speech-sidecar] server.py missing at', scriptPath);
-      this.updateState({
-        processRunning: false,
-        managedProcess: false,
-        modelReady: false,
-        statusMessage: 'sidecar-script-missing',
-        lastError: `Missing script: ${scriptPath}`
-      });
-      return false;
-    }
-
-    const candidates = resolvePythonCandidates(this.rootDir);
-    const errors = [];
-    
-    // Use exec to verify Python candidates work BEFORE attempting to spawn
-    const { promisify } = require('util');
-    const execAsync = promisify(exec);
-    
-    let verifiedPythonCmd = null;
-    for (const candidate of candidates) {
-      try {
-        this.addLog(`Verifying Python candidate: ${candidate.cmd}`);
-        const { stdout } = await execAsync(`"${candidate.cmd}" --version`, { timeout: 5000, encoding: 'utf8' });
-        this.addLog(`Verified Python: ${candidate.cmd} → ${stdout.trim()}`);
-        
-        // Get the full path to Python - this is what actually works for spawn
-        const baseName = candidate.cmd.split('\\').pop().split('/').pop();
-        const findCmd = process.platform === 'win32' ? `where ${baseName}` : `which ${baseName}`;
-        try {
-          const { stdout: pathOutput } = await execAsync(findCmd, { timeout: 1000, encoding: 'utf8' });
-          const fullPath = pathOutput.trim().split('\n')[0];
-          this.addLog(`Full path: ${fullPath}`);
-          verifiedPythonCmd = { ...candidate, cmd: fullPath };
-        } catch (pathErr) {
-          this.addLog(`Could not resolve full path, using candidate as-is: ${candidate.cmd}`);
-          verifiedPythonCmd = candidate;
-        }
-        break;
-      } catch (err) {
-        this.addLog(`Python candidate failed: ${candidate.cmd} - ${err.message}`);
-        errors.push({ cmd: candidate.cmd, message: err.message });
-      }
-    }
-    
-    // If no Python found, fail immediately
-    if (!verifiedPythonCmd) {
-      const triedCandidates = candidates.map(c => c.cmd).join(', ');
-      const errorSummary = errors.map(e => `${e.cmd} (${e.message})`).join('; ');
-      this.addLog(`Python verification failed. Tried: ${triedCandidates}`);
-      this.addLog(`Errors: ${errorSummary}`);
-      
-      // Exponential backoff
-      this.consecutiveSpawnFailures++;
-      const backoffSeconds = Math.min(15 * Math.pow(2, this.consecutiveSpawnFailures - 1), 120);
-      this.spawnFailureBackoffUntil = Date.now() + (backoffSeconds * 1000);
-      this.addLog(`Spawn failed ${this.consecutiveSpawnFailures} time(s). Backing off for ${backoffSeconds}s`);
-      
-      const errorMsg = `Python 3.7+ not found in PATH. Install from https://python.org and restart Liturgia.`;
-      this.updateState({
-        processRunning: false,
-        managedProcess: false,
-        portOpen: false,
-        modelReady: false,
-        statusMessage: 'sidecar-spawn-error',
-        lastError: errorMsg,
-        runtimeCommand: '',
-        restarting: false
-      });
-      return false;
-    }
-    
-    const candidate = verifiedPythonCmd;
-    try {
-      // BEFORE spawning, try to clean up any existing process using the port
-      await this.cleanupPortIfNeeded();
-      
-      // Fire off dependency check in background
-      setImmediate(async () => {
-        const depCheck = await checkAndInstallDependencies(candidate.cmd);
-        if (depCheck.success) {
-          console.log('[speech-sidecar] dependencies installed with ' + candidate.cmd);
-        } else {
-          console.warn('[speech-sidecar] dependency installation attempted with ' + candidate.cmd + ': ' + depCheck.message);
-        }
-      });
-      
-      const pythonCmd = candidate.cmd.trim();
-      const pythonArgs = [...candidate.args, scriptPath, '--host', this.host, '--port', String(this.port)];
-
-      // Resolve the model directory the same way the JS side does, then pass it to Python
-      // via VOSK_MODEL_PATH so both agree on the storage location.
-      // Without this, Python always writes relative to __file__ (inside Program Files on installed
-      // builds), which requires admin rights to write to and causes model loading to fail for
-      // non-admin users even after a successful download.
-      const resolvedModelDir = getModelDir(this.rootDir, this.modelSize, this.userDataDir);
-      this.addLog(`Spawning: "${pythonCmd}" with ${pythonArgs.length} args (cwd: ${this.rootDir}, model: ${resolvedModelDir})`);
-      
-      // Spawn Python directly - rootDir is now correctly outside ASAR
-      const child = spawn(pythonCmd, pythonArgs, {
-        cwd: this.rootDir,
-        stdio: ['ignore', 'pipe', 'pipe'],
-        env: { ...process.env, VOSK_MODEL_SIZE: this.modelSize, VOSK_MODEL_PATH: resolvedModelDir },
-        windowsHide: true
-      });
-
-      // Set up error handler
-      let spawnError = null;
-      child.on('error', (err) => {
-        spawnError = err;
-        const errorDesc = err.code === 'ENOENT' ? 'not found on disk' : err.code === 'EACCES' ? 'permission denied' : err.code;
-        this.addLog(`Spawn error: "${pythonCmd}" (${err.code}: ${errorDesc}) - ${err.message}`);
-      });
-
-      // Wait briefly to see if spawn fails immediately
-      await new Promise(resolve => setTimeout(resolve, 100));
-      
-      if (spawnError) {
-        throw spawnError;
-      }
-      
-      this.addLog(`Spawn executed (detached process)`);
-
-
-      child.stdout.on('data', (buf) => {
-        const text = buf.toString();
-        text.split(/\r?\n/).forEach((line) => {
-          const trimmed = line.trim();
-          if (trimmed) {
-            console.log(`[sidecar:${child.pid}] ${trimmed}`);
-            this.parseSidecarLogLine(trimmed);
-          }
-        });
-      });
-
-      child.stderr.on('data', (buf) => {
-        const text = buf.toString();
-        text.split(/\r?\n/).forEach((line) => {
-          const trimmed = line.trim();
-          if (trimmed) {
-            console.warn(`[sidecar:${child.pid}] ${trimmed}`);
-            this.parseSidecarLogLine(trimmed);
-          }
-        });
-      });
-
-      child.on('exit', (code, signal) => {
-        const expectedExit = this.expectedExitPid === child.pid;
-        if (expectedExit) this.expectedExitPid = null;
-        console.warn(`[sidecar:${child.pid}] exited code=${code} signal=${signal || 'none'} expected=${expectedExit}`);
-        if (this.sidecarProcess === child) {
-          this.sidecarProcess = null;
-          this.updateState({
+        this.sidecarProcess = null; // Electron UtilityProcess
+        this.workerReady = false;
+        this.workerStartedAt = 0;
+        this.lastAudioAt = 0;
+        this.sessionActive = false;
+        this._pendingStops = new Map();
+        this._stopRequestCounter = 0;
+        this._preparing = null;
+        this._spawnPromise = null;
+        this._restartTimer = null;
+        this._downloadAbort = null;
+        this._manualStop = false;
+        this.appQuitting = false;
+        this.isStartingProcess = false;
+        this.consecutiveSpawnFailures = 0;
+        this.spawnFailureBackoffUntil = 0;
+        this.logBuffer = [];
+        this.maxLogSize = 200;
+        this.state = {
             processRunning: false,
             managedProcess: false,
             portOpen: false,
@@ -590,185 +130,655 @@ class SpeechSidecarManager extends EventEmitter {
             downloadProgress: null,
             downloadBytes: 0,
             downloadTotalBytes: 0,
-            statusMessage: 'sidecar-exited',
-            lastError: expectedExit ? '' : `sidecar-exited code=${code} signal=${signal || 'none'}`,
-            restarting: false
-          });
-          if (!expectedExit) this.scheduleUnexpectedRestart();
-        }
-      });
+            statusMessage: 'sidecar-not-started',
+            lastError: '',
+            runtimeCommand: 'native utilityProcess (sherpa-onnx-node)',
+            modelSize: MODEL_SIZE,
+            modelDownloadDir: getModelDir(this.userDataDir),
+            restarting: false,
+            lastStartAt: 0,
+        };
+    }
 
-      this.sidecarProcess = child;
-      this.updateState({
-        processRunning: true,
-        managedProcess: true,
-        portOpen: false,
-        modelReady: false,
-        downloadProgress: null,
-        downloadBytes: 0,
-        downloadTotalBytes: 0,
-        modelDownloadDir: getModelDir(this.rootDir, this.modelSize, this.userDataDir),
-        statusMessage: 'loading-vosk-model',
-        lastError: '',
-        runtimeCommand: pythonCmd,
-        lastStartAt: Date.now(),
-        restarting: false
-      });
-      console.log(`[speech-sidecar] started python process ${child.pid} via ${pythonCmd}`);
-      return true;
-      } catch (err) {
-        console.warn('[speech-sidecar] spawn failed with exception:', err.message || err);
+    getStatus() {
+        return {
+            ...this.state,
+            engine: MODEL_ID,
+            modelSize: MODEL_SIZE,
+            modelDownloadDir: getModelDir(this.userDataDir),
+            sidecarWsUrl: 'local://parakeet',
+            diagnosticLog: this.logBuffer.join('\n'),
+        };
+    }
+
+    addLog(message) {
+        const timestamp = new Date().toLocaleTimeString();
+        const entry = `[${timestamp}] ${message}`;
+        this.logBuffer.push(entry);
+        if (this.logBuffer.length > this.maxLogSize) this.logBuffer.shift();
+        console.log(`[speech-engine] ${message}`);
+    }
+
+    updateState(patch) {
+        this.state = { ...this.state, ...patch };
+        if (!this.state.modelDownloadDir) this.state.modelDownloadDir = getModelDir(this.userDataDir);
+        this.emit('status', this.getStatus());
+    }
+
+    emitSpeechEvent(payload) {
+        try {
+            this.emit('speech-event', payload);
+        } catch (err) {
+            this.addLog(`speech-event listener failed: ${err && err.message ? err.message : err}`);
+        }
+    }
+
+    getModelFolder() {
+        return getModelDir(this.userDataDir);
+    }
+
+    async setModelSize(size, { restart = true } = {}) {
+        // Single model now; accept the call for compatibility with the old UI.
+        this.modelSize = normalizeModelSize(size);
+        this.updateState({ modelSize: MODEL_SIZE });
+        return { ok: true, modelSize: MODEL_SIZE, restarted: false };
+    }
+
+    clearSpawnBackoff() {
+        this.consecutiveSpawnFailures = 0;
+        this.spawnFailureBackoffUntil = 0;
+    }
+
+    scheduleUnexpectedRestart(delayMs = 1200) {
+        if (this.appQuitting || this._manualStop || this._restartTimer) return;
+        this._restartTimer = setTimeout(() => {
+            this._restartTimer = null;
+            if (this.appQuitting || this._manualStop) return;
+            if (this.workerReady) return;
+            this.ensureRunning().catch((err) => {
+                this.addLog(`auto-restart failed: ${err && err.message ? err.message : err}`);
+            });
+        }, delayMs);
+    }
+
+    async _ensureModelFiles() {
+        const modelDir = getModelDir(this.userDataDir);
+        fs.mkdirSync(modelDir, { recursive: true });
+        if (modelFilesComplete(modelDir)) {
+            return modelDir;
+        }
+
         this.updateState({
-          processRunning: false,
-          managedProcess: false,
-          portOpen: false,
-          modelReady: false,
-          statusMessage: 'sidecar-spawn-error',
-          lastError: `Spawn error: ${err.message}`,
-          runtimeCommand: '',
-          restarting: false
+            modelReady: false,
+            processRunning: false,
+            portOpen: false,
+            statusMessage: 'downloading-parakeet-model',
+            downloadProgress: 0,
+            downloadBytes: 0,
+            downloadTotalBytes: MODEL_TOTAL_BYTES,
+            lastError: '',
         });
-        return false;
-      }
-  }
 
-  stopProcess() {
-    if (!this.sidecarProcess) return;
-    const pid = this.sidecarProcess.pid;
-    this.expectedExitPid = pid;
-    
-    try {
-      // Try graceful SIGTERM first
-      this.sidecarProcess.kill('SIGTERM');
-    } catch (err) {
-      console.warn('[speech-sidecar] SIGTERM failed', err.message || err);
-    }
-    
-    // On Windows, also try taskkill as backup if process is still running
-    if (process.platform === 'win32' && this.sidecarProcess) {
-      setTimeout(() => {
-        if (this.sidecarProcess && !this.sidecarProcess.killed) {
-          try {
-            const { execSync } = require('child_process');
-            execSync(`taskkill /PID ${pid} /F /T`, { stdio: 'pipe' });
-            console.log('[speech-sidecar] force-killed via taskkill PID', pid);
-          } catch (err) {
-            console.warn('[speech-sidecar] taskkill failed', err.message || err);
-          }
+        this._downloadAbort = new AbortController();
+        const signal = this._downloadAbort.signal;
+        let bytesCompleted = 0;
+        const report = (fileBytes) => {
+            const total = MODEL_TOTAL_BYTES;
+            const downloaded = Math.max(0, Math.min(total, bytesCompleted + fileBytes));
+            this.updateState({
+                modelReady: false,
+                processRunning: false,
+                portOpen: false,
+                statusMessage: 'downloading-parakeet-model',
+                downloadProgress: Math.floor((downloaded / total) * 100),
+                downloadBytes: downloaded,
+                downloadTotalBytes: total,
+                lastError: '',
+            });
+        };
+
+        this.updateState({
+            modelReady: false,
+            processRunning: false,
+            portOpen: false,
+            statusMessage: 'checking-speech-model',
+            downloadProgress: null,
+            downloadBytes: 0,
+            downloadTotalBytes: 0,
+            lastError: '',
+        });
+        this.addLog(`Checking speech model in ${modelDir}`);
+
+        for (const spec of MODEL_FILES) {
+            if (signal.aborted) throw new Error('Speech model download cancelled');
+            const finalPath = path.join(modelDir, spec.name);
+            if (fileMatchesSpec(finalPath, spec)) {
+                bytesCompleted += spec.size;
+                report(0);
+                continue;
+            }
+            try {
+                if (fs.existsSync(finalPath)) fs.unlinkSync(finalPath);
+            } catch (_) {}
+            await this._downloadFile(spec, finalPath, signal, (fileBytes) => report(fileBytes));
+            bytesCompleted += spec.size;
+            report(0);
         }
-      }, 500);
-    }
-    
-    this.sidecarProcess = null;
-    this.updateState({
-      processRunning: false,
-      managedProcess: false,
-      portOpen: false,
-      modelReady: false,
-      downloadProgress: null,
-      downloadBytes: 0,
-      downloadTotalBytes: 0,
-      statusMessage: 'sidecar-stopped',
-      restarting: false
-    });
-  }
 
-  async ensureRunning() {
-    const portOpen = await this.checkPortOpen();
-    if (portOpen) {
-      this.consecutiveSpawnFailures = 0;
-
-      // If Python is running but the model failed to load (e.g., network error during
-      // initial download), auto-restart so the download is retried automatically rather
-      // than requiring the user to click the restart button in settings.
-      if (this.state.statusMessage === 'model-error' && !this.state.restarting) {
-        const timeSinceLastStart = Date.now() - (this.state.lastStartAt || 0);
-        if (timeSinceLastStart > 30000 && this.modelErrorRetries < 3) {
-          this.modelErrorRetries += 1;
-          this.addLog(`Auto-restarting Python to retry model load (attempt ${this.modelErrorRetries}/3)`);
-          this.restart().catch(err => console.warn('[speech-sidecar] model-error auto-restart:', err && err.message ? err.message : err));
-          return true;
+        if (!modelFilesComplete(modelDir)) {
+            throw new Error('Speech model files are incomplete after download');
         }
-      } else if (this.state.modelReady) {
-        this.modelErrorRetries = 0;
-      }
+        this.updateState({
+            downloadProgress: null,
+            downloadBytes: 0,
+            downloadTotalBytes: 0,
+        });
+        this.addLog('Parakeet model ready');
+        return modelDir;
+    }
 
-      this.updateState({ portOpen: true, processRunning: true, statusMessage: this.state.modelReady ? 'model-ready' : (this.state.statusMessage || 'sidecar-running') });
-      return true;
-    }
-    this.updateState({ portOpen: false, modelReady: false });
-    
-    // Backoff: if spawn keeps failing, don't hammer it every 6 seconds
-    if (Date.now() < this.spawnFailureBackoffUntil) {
-      console.log(`[speech-sidecar] still in backoff period, skipping spawn attempt (${Math.ceil((this.spawnFailureBackoffUntil - Date.now()) / 1000)}s remaining)`);
-      return false;
-    }
-    
-    return await this.startProcess();
-  }
+    async _downloadFile(spec, finalPath, signal, onProgress) {
+        const partPath = `${finalPath}.part`;
+        let existing = 0;
+        try {
+            existing = fs.statSync(partPath).size;
+        } catch (_) {}
+        if (existing > spec.size) {
+            try { fs.unlinkSync(partPath); } catch (_) {}
+            existing = 0;
+        }
+        if (existing === spec.size) {
+            const hash = await sha256File(partPath);
+            if (hash === spec.sha256) {
+                fs.renameSync(partPath, finalPath);
+                this.addLog(`Reused completed ${spec.name}`);
+                return;
+            }
+            try { fs.unlinkSync(partPath); } catch (_) {}
+            existing = 0;
+        }
 
-  async restart() {
-    this.updateState({ restarting: true, statusMessage: 'restarting-sidecar', modelReady: false, downloadProgress: null, downloadBytes: 0, downloadTotalBytes: 0, lastError: '' });
-    this.stopProcess();
-    this.consecutiveSpawnFailures = 0;
-    this.spawnFailureBackoffUntil = 0;
-    this.modelErrorRetries = 0;
-    await new Promise((resolve) => setTimeout(resolve, 600));
-    const started = await this.startProcess();
-    if (!started) {
-      this.updateState({ restarting: false, statusMessage: 'sidecar-restart-failed' });
-      return false;
+        this.addLog(`Downloading ${spec.name} (${Math.round(spec.size / 1024 / 1024)} MB)${existing > 0 ? `, resuming at ${Math.round(existing / 1024 / 1024)} MB` : ''}`);
+        let lastProgressReport = 0;
+        let lastError = null;
+        for (let attempt = 1; attempt <= 3; attempt++) {
+            if (signal.aborted) throw new Error('Speech model download cancelled');
+            try {
+                const headers = { 'User-Agent': 'Liturgia-Worship-Speech/1.0', Accept: '*/*' };
+                if (existing > 0) headers.Range = `bytes=${existing}-`;
+                const response = await fetch(spec.url, { headers, signal, redirect: 'follow' });
+                if (response.status !== 200 && response.status !== 206) {
+                    throw new Error(`HTTP ${response.status} downloading ${spec.name}`);
+                }
+                if (!response.body) throw new Error(`Empty response downloading ${spec.name}`);
+                const append = response.status === 206 && existing > 0;
+                let downloaded = append ? existing : 0;
+                if (!append) {
+                    existing = 0;
+                    try { fs.unlinkSync(partPath); } catch (_) {}
+                }
+                const reader = response.body.getReader();
+                const out = fs.createWriteStream(partPath, { flags: append ? 'a' : 'w' });
+                try {
+                    while (true) {
+                        if (signal.aborted) throw new Error('Speech model download cancelled');
+                        const { done, value } = await reader.read();
+                        if (done) break;
+                        if (value && value.length) {
+                            downloaded += value.length;
+                            if (!out.write(Buffer.from(value.buffer, value.byteOffset, value.byteLength))) {
+                                await new Promise((resolve, reject) => {
+                                    out.once('drain', resolve);
+                                    out.once('error', reject);
+                                });
+                            }
+                            const now = Date.now();
+                            if (now - lastProgressReport >= 200 || downloaded === spec.size) {
+                                lastProgressReport = now;
+                                onProgress(downloaded);
+                            }
+                        }
+                    }
+                } finally {
+                    await new Promise((resolve) => out.end(resolve));
+                }
+                if (downloaded !== spec.size) {
+                    existing = downloaded;
+                    throw new Error(`Incomplete download for ${spec.name} (${downloaded}/${spec.size} bytes)`);
+                }
+                onProgress(spec.size);
+                const hash = await sha256File(partPath);
+                if (hash !== spec.sha256) {
+                    try { fs.unlinkSync(partPath); } catch (_) {}
+                    existing = 0;
+                    throw new Error(`Checksum mismatch for ${spec.name}`);
+                }
+                fs.renameSync(partPath, finalPath);
+                this.addLog(`Downloaded ${spec.name}`);
+                return;
+            } catch (err) {
+                if (signal.aborted || (err && err.name === 'AbortError')) {
+                    throw new Error('Speech model download cancelled');
+                }
+                lastError = err;
+                try { existing = fs.statSync(partPath).size; } catch (_) { existing = 0; }
+                if (existing > spec.size) existing = 0;
+                if (/Checksum mismatch/.test(String(err && err.message))) break;
+                this.addLog(`Download attempt ${attempt} for ${spec.name} failed: ${err && err.message ? err.message : err}`);
+                if (attempt < 3) await sleep(attempt * 1000);
+            }
+        }
+        throw lastError || new Error(`Failed to download ${spec.name}`);
     }
-    const deadline = Date.now() + 120000;
-    while (Date.now() < deadline) {
-      const portOpen = await this.checkPortOpen(1200);
-      if (portOpen) {
-        this.updateState({ portOpen: true, restarting: false, statusMessage: this.state.modelReady ? 'model-ready' : 'sidecar-running' });
+
+    async _prepareAndStart() {
+        if (this.appQuitting || this._manualStop) return false;
+        try {
+            if (!this.workerReady) {
+                this.updateState({ statusMessage: 'checking-speech-model', lastError: '' });
+                const modelDir = await this._ensureModelFiles();
+                if (this.appQuitting || this._manualStop) return false;
+                await this._spawnWorker(modelDir);
+            }
+            return this.workerReady;
+        } catch (err) {
+            if (this.appQuitting || this._manualStop) return false;
+            const message = err && err.message ? err.message : String(err);
+            this.addLog(`Speech engine preparation failed: ${message}`);
+            this.consecutiveSpawnFailures += 1;
+            const backoffMs = Math.min(30000, 2000 * Math.pow(2, Math.min(4, this.consecutiveSpawnFailures - 1)));
+            this.spawnFailureBackoffUntil = Date.now() + backoffMs;
+            this.updateState({
+                processRunning: false,
+                portOpen: false,
+                modelReady: false,
+                statusMessage: 'model-error',
+                lastError: message,
+                downloadProgress: null,
+                downloadBytes: 0,
+                downloadTotalBytes: 0,
+                restarting: false,
+            });
+            this.scheduleUnexpectedRestart(backoffMs);
+            return false;
+        }
+    }
+
+    async _spawnWorker(modelDir) {
+        if (this.workerReady && this.sidecarProcess) return true;
+        if (this._spawnPromise) return this._spawnPromise;
+        this._spawnPromise = (async () => {
+            const { utilityProcess } = require('electron');
+            this.updateState({
+                statusMessage: 'loading-parakeet-model',
+                processRunning: true,
+                managedProcess: true,
+                portOpen: false,
+                modelReady: false,
+                lastError: '',
+                downloading: false,
+                downloadProgress: null,
+                downloadBytes: 0,
+                downloadTotalBytes: 0,
+                lastStartAt: Date.now(),
+            });
+            this.addLog('Starting native Parakeet engine');
+
+            const child = utilityProcess.fork(this.workerPath, [], {
+                serviceName: 'Liturgia Speech Engine',
+                stdio: ['ignore', 'pipe', 'pipe'],
+            });
+            this.sidecarProcess = child;
+            this.workerReady = false;
+            this.workerStartedAt = Date.now();
+            this.lastAudioAt = Date.now();
+
+            let settled = false;
+            const readyPromise = new Promise((resolve, reject) => {
+                const timer = setTimeout(() => {
+                    if (settled) return;
+                    settled = true;
+                    reject(new Error('Timed out loading Parakeet speech model'));
+                }, WORKER_LOAD_TIMEOUT_MS);
+                const finish = (fn, value) => {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(timer);
+                    fn(value);
+                };
+                this._workerReadyResolver = () => finish(resolve, true);
+                this._workerErrorResolver = (err) => finish(reject, err);
+            });
+
+            child.on('message', (message) => this._onWorkerMessage(message));
+            if (child.stdout) child.stdout.on('data', (buf) => {
+                String(buf).split(/\r?\n/).filter((l) => l.trim()).forEach((line) => this.addLog(line.trim()));
+            });
+            if (child.stderr) child.stderr.on('data', (buf) => {
+                String(buf).split(/\r?\n/).filter((l) => l.trim()).forEach((line) => this.addLog(`stderr: ${line.trim()}`));
+            });
+            child.on('exit', (code, signal) => this._onWorkerExit(child, code, signal));
+            child.on('error', (type, location) => {
+                this.addLog(`utilityProcess error: ${type || 'error'} ${location || ''}`.trim());
+            });
+
+            child.postMessage({
+                type: 'init',
+                modelDir,
+                vadModel: path.join(modelDir, 'silero_vad.onnx'),
+                threads: Math.max(2, Math.min(4, require('os').cpus().length - 1)),
+            });
+            try {
+                await readyPromise;
+            } catch (err) {
+                if (this.sidecarProcess === child) {
+                    this.sidecarProcess = null;
+                }
+                try { child.kill(); } catch (_) {}
+                throw err;
+            }
+        })().finally(() => {
+            this._spawnPromise = null;
+            this._workerReadyResolver = null;
+            this._workerErrorResolver = null;
+        });
+        return this._spawnPromise;
+    }
+
+    _onWorkerMessage(message) {
+        if (!message || typeof message !== 'object') return;
+        if (message.type === 'ready') {
+            this.workerReady = true;
+            this.consecutiveSpawnFailures = 0;
+            this.spawnFailureBackoffUntil = 0;
+            this.workerStartedAt = Date.now();
+            this.lastAudioAt = Date.now();
+            this.lastSpeechAt = Date.now();
+            this._lastPongAt = Date.now();
+            this._lastPingAt = 0;
+            this.updateState({
+                processRunning: true,
+                managedProcess: true,
+                portOpen: true,
+                modelReady: true,
+                statusMessage: 'model-ready',
+                lastError: '',
+            });
+            this.addLog(`Parakeet engine ready in ${message.loadMs || 0} ms`);
+            if (this._workerReadyResolver) this._workerReadyResolver();
+            return;
+        }
+        if (message.type === 'init-error' || message.type === 'error') {
+            const err = new Error(message.error || 'Speech engine failed to load');
+            if (this._workerErrorResolver) this._workerErrorResolver(err);
+            else this.addLog(`Worker error: ${err.message}`);
+            return;
+        }
+        if (message.type === 'pong') {
+            this._lastPongAt = Date.now();
+            return;
+        }
+        if (message.type === 'stopped') {
+            const pending = this._pendingStops.get(message.requestId);
+            if (pending) {
+                clearTimeout(pending.timer);
+                this._pendingStops.delete(message.requestId);
+                pending.resolve(true);
+            }
+            return;
+        }
+        if (message.type === 'log' && message.message) {
+            this.addLog(message.message);
+            return;
+        }
+        if (message.type === 'metrics') {
+            this.lastSpeechAt = Date.now();
+            this.addLog(`Decoded ${message.audioMs} ms audio in ${message.decodeMs} ms`);
+            this.emitSpeechEvent(message);
+            return;
+        }
+        if (message.type === 'partial' || message.type === 'final' || message.type === 'status') {
+            this.emitSpeechEvent(message);
+        }
+    }
+
+    _onWorkerExit(child, code, signal) {
+        if (this.sidecarProcess !== child) return;
+        const wasReady = this.workerReady;
+        this.sidecarProcess = null;
+        this.workerReady = false;
+        this.sessionActive = false;
+        for (const [id, pending] of this._pendingStops.entries()) {
+            clearTimeout(pending.timer);
+            pending.resolve(false);
+            this._pendingStops.delete(id);
+        }
+        if (this._workerErrorResolver) {
+            this._workerErrorResolver(new Error(`Speech engine exited during startup (code=${code}, signal=${signal || 'none'})`));
+        }
+        if (this.appQuitting || this._manualStop) {
+            this.updateState({ processRunning: false, portOpen: false, modelReady: false, statusMessage: 'sidecar-stopped' });
+            return;
+        }
+        this.addLog(`Parakeet engine exited unexpectedly (code=${code}, signal=${signal || 'none'})`);
+        this.updateState({
+            processRunning: false,
+            portOpen: false,
+            modelReady: false,
+            statusMessage: 'sidecar-exited',
+            lastError: `Speech engine exited (code=${code}, signal=${signal || 'none'})`,
+        });
+        this.emitSpeechEvent({ type: 'status', message: 'engine-exited' });
+        if (wasReady) this.scheduleUnexpectedRestart(1000);
+    }
+
+    async ensureRunning() {
+        if (this.appQuitting) return false;
+        if (this.workerReady && this.sidecarProcess) {
+            const now = Date.now();
+            if (this._shouldRecycleWorker()) {
+                this.addLog('Recycling warm Parakeet worker after long uptime');
+                return this.restart();
+            }
+            if (now - (this._lastPongAt || 0) > 25000) {
+                this.addLog('Parakeet worker stopped responding; restarting');
+                return this.restart();
+            }
+            if (!this._lastPingAt || now - this._lastPingAt >= 5000) {
+                this._lastPingAt = now;
+                try { this.sidecarProcess.postMessage({ type: 'ping', id: now }); } catch (_) {}
+            }
+            this._manualStop = false;
+            return true;
+        }
+        // Never block app startup on a first-run model download or model load.
+        // Kick off preparation in the background and report status through events.
+        this._manualStop = false;
+        if (!this._preparing) {
+            if (Date.now() < this.spawnFailureBackoffUntil) return false;
+            this._preparing = this._prepareAndStart().finally(() => {
+                this._preparing = null;
+            });
+        }
         return true;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 600));
     }
-    this.updateState({ portOpen: false, restarting: false, statusMessage: 'sidecar-restart-timeout' });
-    return false;
-  }
 
-  async setModelSize(size, { restart = true } = {}) {
-    const normalized = normalizeModelSize(size);
-    if (normalized === this.modelSize) {
-      this.updateState({ modelSize: normalized });
-      return { ok: true, modelSize: normalized, restarted: false };
+    _shouldRecycleWorker() {
+        if (!this.workerReady) return false;
+        const now = Date.now();
+        if ((now - this.workerStartedAt) <= WORKER_RECYCLE_MS) return false;
+        // Only recycle at a quiet moment so an in-progress phrase is not lost.
+        return !this.sessionActive || (now - (this.lastSpeechAt || 0)) > WORKER_IDLE_BEFORE_RECYCLE_MS;
     }
-    this.modelSize = normalized;
-    this.updateState({ modelSize: normalized, modelDownloadDir: getModelDir(this.rootDir, normalized, this.userDataDir) });
-    if (restart) {
-      const ok = await this.restart();
-      return { ok, modelSize: normalized, restarted: true };
+
+    startSession() {
+        if (!this.workerReady || !this.sidecarProcess) return false;
+        this._manualStop = false;
+        this.sessionActive = true;
+        this.lastAudioAt = Date.now();
+        this._loggedAudioInSession = false;
+        try {
+            this.sidecarProcess.postMessage({ type: 'start' });
+            this.addLog('Speech session started');
+            return true;
+        } catch (err) {
+            this.addLog(`startSession failed: ${err && err.message ? err.message : err}`);
+            this.sessionActive = false;
+            return false;
+        }
     }
-    return { ok: true, modelSize: normalized, restarted: false };
-  }
 
-  getModelFolder() {
-    return getModelDir(this.rootDir, this.modelSize, this.userDataDir);
-  }
-
-  // Reset spawn-failure backoff so the next ensureRunning() call tries immediately.
-  // Called from main process after a failed startup attempt.
-  clearSpawnBackoff() {
-    this.consecutiveSpawnFailures = 0;
-    this.spawnFailureBackoffUntil = 0;
-  }
-
-  dispose() {
-    this.appQuitting = true;
-    if (this.restartTimer) {
-      clearTimeout(this.restartTimer);
-      this.restartTimer = null;
+    sendAudio(pcm) {
+        if (!this.workerReady || !this.sidecarProcess) return false;
+        this.lastAudioAt = Date.now();
+        try {
+            if (!this._loggedAudioInSession) {
+                this._loggedAudioInSession = true;
+                this.addLog('Audio streaming started');
+            }
+            this.sidecarProcess.postMessage({ type: 'audio', pcm });
+            return true;
+        } catch (err) {
+            this.addLog(`sendAudio failed: ${err && err.message ? err.message : err}`);
+            return false;
+        }
     }
-    this.stopProcess();
-  }
+
+    stopSession() {
+        if (!this.workerReady || !this.sidecarProcess || !this.sessionActive) {
+            this.sessionActive = false;
+            return Promise.resolve(true);
+        }
+        this.sessionActive = false;
+        const requestId = ++this._stopRequestCounter;
+        return new Promise((resolve) => {
+            const timer = setTimeout(() => {
+                this._pendingStops.delete(requestId);
+                resolve(false);
+            }, STOP_FLUSH_TIMEOUT_MS);
+            this._pendingStops.set(requestId, { resolve, timer });
+            try {
+                this.sidecarProcess.postMessage({ type: 'stop', requestId });
+            } catch (_) {
+                clearTimeout(timer);
+                this._pendingStops.delete(requestId);
+                resolve(false);
+            }
+        });
+    }
+
+    async restart() {
+        this.updateState({
+            restarting: true,
+            statusMessage: 'restarting-sidecar',
+            modelReady: false,
+            portOpen: false,
+            lastError: '',
+            downloadProgress: null,
+            downloadBytes: 0,
+            downloadTotalBytes: 0,
+        });
+        const wasSessionActive = this.sessionActive;
+        await this.stopProcess({ keepRestarting: true });
+        this._manualStop = false;
+        this.consecutiveSpawnFailures = 0;
+        this.spawnFailureBackoffUntil = 0;
+        if (this.appQuitting) {
+            this.updateState({ restarting: false, statusMessage: 'sidecar-stopped' });
+            return false;
+        }
+        this._preparing = this._prepareAndStart().finally(() => {
+            this._preparing = null;
+        });
+        // Don't hold the settings UI hostage to a first-run 641 MB download.
+        const started = await Promise.race([
+            this._preparing,
+            sleep(20000).then(() => this.workerReady),
+        ]);
+        this.updateState({
+            restarting: false,
+            statusMessage: this.workerReady ? 'model-ready' : this.state.statusMessage,
+        });
+        if (this.workerReady && wasSessionActive) {
+            this.emitSpeechEvent({ type: 'status', message: 'engine-recycled' });
+        }
+        return !!started || this.workerReady;
+    }
+
+    async stopProcess({ keepRestarting = false } = {}) {
+        this._manualStop = true;
+        if (this._restartTimer) {
+            clearTimeout(this._restartTimer);
+            this._restartTimer = null;
+        }
+        if (this._downloadAbort) {
+            try { this._downloadAbort.abort(); } catch (_) {}
+            this._downloadAbort = null;
+        }
+        // Wait for any in-flight preparation to observe the abort and unwind.
+        if (this._preparing) {
+            try { await Promise.race([this._preparing, sleep(1500)]); } catch (_) {}
+        }
+        for (const [id, pending] of this._pendingStops.entries()) {
+            clearTimeout(pending.timer);
+            pending.resolve(false);
+            this._pendingStops.delete(id);
+        }
+        this.sessionActive = false;
+        this.workerReady = false;
+        const child = this.sidecarProcess;
+        if (this._workerErrorResolver) {
+            try { this._workerErrorResolver(new Error('Speech engine stopped')); } catch (_) {}
+        }
+        this.sidecarProcess = null;
+        if (child) {
+            try { child.postMessage({ type: 'shutdown' }); } catch (_) {}
+            await new Promise((resolve) => {
+                let done = false;
+                const finish = () => {
+                    if (done) return;
+                    done = true;
+                    resolve();
+                };
+                try { child.once('exit', finish); } catch (_) { finish(); }
+                setTimeout(() => {
+                    try { child.kill(); } catch (_) {}
+                    finish();
+                }, 800);
+            });
+        }
+        this.updateState({
+            processRunning: false,
+            managedProcess: false,
+            portOpen: false,
+            modelReady: false,
+            downloadProgress: null,
+            downloadBytes: 0,
+            downloadTotalBytes: 0,
+            statusMessage: keepRestarting ? 'restarting-sidecar' : 'sidecar-stopped',
+            restarting: !!keepRestarting,
+            lastError: '',
+        });
+    }
+
+    dispose() {
+        this.appQuitting = true;
+        if (this._restartTimer) {
+            clearTimeout(this._restartTimer);
+            this._restartTimer = null;
+        }
+        try { this.stopProcess(); } catch (_) {}
+    }
 }
 
 module.exports = function createSpeechSidecarManager(options = {}) {
-  return new SpeechSidecarManager(options);
+    return new SpeechSidecarManager(options);
 };
 module.exports.SpeechSidecarManager = SpeechSidecarManager;
+module.exports.MODEL_FILES = MODEL_FILES;
+module.exports.MODEL_ID = MODEL_ID;
+module.exports.MODEL_SIZE = MODEL_SIZE;
+module.exports.MODEL_TOTAL_BYTES = MODEL_TOTAL_BYTES;
+module.exports.normalizeModelSize = normalizeModelSize;
+module.exports.getModelDir = getModelDir;
+module.exports.modelFilesComplete = modelFilesComplete;

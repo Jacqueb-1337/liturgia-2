@@ -3,8 +3,17 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('desktopRuntime', {
   platform: process.platform,
   versions: process.versions,
-  sidecarWsUrl: 'ws://127.0.0.1:8765/transcribe',
-  transcribeMode: 'vosk-sidecar',
+  sidecarWsUrl: 'local://parakeet',
+  transcribeMode: 'parakeet-local',
+  speechStart: () => ipcRenderer.invoke('speech:start'),
+  speechSendAudio: (pcm) => ipcRenderer.send('speech:audio', pcm),
+  speechStop: () => ipcRenderer.invoke('speech:stop'),
+  onSpeechEvent: (handler) => {
+    if (typeof handler !== 'function') return () => {};
+    const listener = (_event, payload) => handler(payload);
+    ipcRenderer.on('speech:event', listener);
+    return () => ipcRenderer.removeListener('speech:event', listener);
+  },
   getSidecarStatus: () => ipcRenderer.invoke('sidecar:get-status'),
   restartSidecar: () => ipcRenderer.invoke('sidecar:restart'),
   setSidecarModelSize: (size) => ipcRenderer.invoke('sidecar:set-model-size', size),

@@ -1,5 +1,13 @@
 # Changelog
 
+## 6.1.47 - 2026-12-21
+
+- feat: add local Parakeet TDT 0.6B v3 speech recognition with Silero VAD in a native Electron utility process, replacing the Python/Vosk sidecar.
+- feat: show Parakeet model download, loading, ready and retry states inline in the operator notification pill.
+- fix: remove Python, pip, firewall and UAC requirements from speech recognition and recover the speech engine automatically if it stops responding.
+- fix: remove Vosk-specific forced word remaps and phonetic Bible aliases so live transcription and verse suggestions use clean Parakeet output.
+- test: cover Parakeet model download/resume/checksum, native speech UI, and inline notification progress.
+
 ## 6.1.46 - 2026-12-13
 
 - feat: customize OBS widgets with editable text, timer variables, backgrounds, gradients and managed images.

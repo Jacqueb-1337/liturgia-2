@@ -1,6 +1,6 @@
 {
   "name": "liturgia",
-  "version": "6.1.46",
+  "version": "6.1.47",
   "author": "Jacqueb <contact@jacqueb.me>",
   "main": "main.js",
   "description": "Liturgia • Worship — presentation software",
@@ -103,12 +103,15 @@
       "!**/*.pyc",
       "!speech/**/node_modules/**",
       "!speech/**/dist/**",
-      "!speech/**/build/**"
+      "!speech/**/build/**",
+      "!speech/backend/**"
     ],
     "asarUnpack": [
       "node_modules/sql.js/dist/sql-wasm.wasm",
-      "speech/speechSidecarManager.js",
-      "speech/backend/**/*"
+      "speech/parakeetWorker.js",
+      "node_modules/sherpa-onnx-node/**/*",
+      "node_modules/sherpa-onnx-win-x64/**/*",
+      "node_modules/sherpa-onnx-*/**/*"
     ],
     "extraResources": [
       {
@@ -148,6 +151,7 @@
     "node-fetch": "^2.6.7",
     "qrcode": "^1.5.4",
     "rtf-parser": "^1.3.3",
+    "sherpa-onnx-node": "^2.0.4",
     "sql.js": "^1.8.0",
     "sudo-prompt": "^9.2.1",
     "ws": "^8.19.0"

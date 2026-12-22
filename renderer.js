@@ -5,6 +5,7 @@ const { LICENSE_SERVER } = require('./constants');
 const path = require('path');
 const { ipcRenderer, shell } = require('electron');
 const { createOperatorNotifications } = require('./lib/operatorNotifications');
+const { createSpeechDownloadNotice } = require('./lib/speechDownloadNotice');
 const { renderUpdateChangelog } = require('./lib/updateReleaseNotes');
 const { createScheduleMotion } = require('./lib/scheduleMotion');
 const { renderMediaLibraryGrid, supportsSongBackground } = require('./lib/mediaLibraryGrid');
@@ -12,6 +13,7 @@ const {createPresentationRuntime}=require('./lib/presentationRuntime');
 let presentationRuntime=null;
 const { mergeSongStyles } = require('./lib/songStyleOverrides');
 const { normalizeSongVerseViewMode, renderSongVerseCollection } = require('./lib/songVerseViews');
+let speechDownloadNotice = null;
 const operatorNotifications = createOperatorNotifications({
   doc: document,
   storage: window.localStorage,
@@ -38,6 +40,11 @@ const operatorNotifications = createOperatorNotifications({
       await ipcRenderer.invoke('trigger-save-report');
       return;
     }
+    if (action === 'retry-speech-download') {
+      speechDownloadNotice?.retry();
+      try { await ipcRenderer.invoke('sidecar:restart'); } catch (_) {}
+      return;
+    }
     if (action === 'repair-program-firewall') {
       const status = await ipcRenderer.invoke('get-display-net-status', 0);
       const result = await ipcRenderer.invoke('display-net-allow-firewall', 0, status?.port || 7777);
@@ -53,6 +60,11 @@ const operatorNotifications = createOperatorNotifications({
   }
 });
 window.liturgiaNotifications = operatorNotifications;
+speechDownloadNotice = createSpeechDownloadNotice({ notifications: operatorNotifications });
+ipcRenderer.on('sidecar:status', (_event, status) => {
+  try { speechDownloadNotice?.update(status); } catch (err) { console.warn('speech download notice update failed', err); }
+});
+ipcRenderer.invoke('sidecar:get-status').then((status) => speechDownloadNotice?.update(status)).catch(() => {});
 require('./lib/remoteControlMenu').createRemoteControl({doc:document,ipc:ipcRenderer,clipboard:require('electron').clipboard});
 require('./lib/remoteStreamDock').createRemoteStreamDock({doc:document,ipc:ipcRenderer});
 const licenseReminders = require('./lib/licenseReminders').createLicenseReminders({ storage: window.localStorage, notifications: operatorNotifications });

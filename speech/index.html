@@ -68,10 +68,8 @@
         <button id="btnStart">Start</button>
         <button id="btnStop" disabled>Stop</button>
         <button id="btnRestartServer">Restart Model Server</button>
-        <select id="modelSizeSelect" title="Vosk model size">
-          <option value="small">Model: small</option>
-          <option value="medium">Model: medium</option>
-          <option value="large">Model: large</option>
+        <select id="modelSizeSelect" title="Speech model">
+          <option value="parakeet">Model: Parakeet TDT 0.6B v3</option>
         </select>
         <button id="btnApplyModel">Apply Model</button>
 
@@ -106,7 +104,7 @@
       </div>
 
       <div class="footer">
-        Transcription backend: Vosk sidecar (fully local, no API key) with selectable model sizes (small/medium/large). Missing models are auto-downloaded.
+        Transcription backend: local Parakeet TDT 0.6B v3 with Silero voice activity detection (fully local, no Python, no API key). The model auto-downloads once on first use.
       </div>
     </div>
 
@@ -136,7 +134,10 @@
   </div>
 
   <script type="module">
-    import { pipeline, env } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.6";
+    // The local Parakeet engine runs in the Electron utility process; no CDN or
+    // browser-side ML runtime is loaded. Keep harmless stubs for legacy dead paths.
+    const pipeline = async () => { throw new Error("Browser/Transformers ASR is not used; the local Parakeet engine handles transcription."); };
+    const env = { backends: { onnx: { wasm: {} } } };
 
     const $ = (id) => document.getElementById(id);
 
@@ -173,7 +174,8 @@
     }
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     const browserSpeechSupported = !!SpeechRecognition;
-    const SIDECAR_WS_URL = window.desktopRuntime?.sidecarWsUrl || "ws://127.0.0.1:8765/transcribe";
+    const speechRuntime = window.desktopRuntime || null;
+    const SIDECAR_WS_URL = speechRuntime?.sidecarWsUrl || "local://parakeet";
 
     const CFG = {
       modelIdFast: "Xenova/whisper-tiny.en",
@@ -223,6 +225,7 @@
       lastPassiveReconnectAt: 0,
       sidecarExpectedClose: false,
       disposeRuntimeStatusListener: null,
+      disposeSpeechEventListener: null,
       meterAnim: 0,
       inferTimer: 0,
       audioWatchdogTimer: 0,
@@ -262,8 +265,8 @@
       pendingTailInfer: false,
       lastTailInferAt: 0,
       lastSidecarPartial: "",
-      selectedModelSize: "small",
-      selectedModelSizePending: "small",
+      selectedModelSize: "parakeet",
+      selectedModelSizePending: "parakeet",
       modelSizeDirty: false,
       modelDownloadProgress: 0,
       modelDownloadBytes: 0,
@@ -588,28 +591,32 @@
     }
 
     function sendSidecarControl(type, extra) {
-      if (!state.sidecarSocket || state.sidecarSocket.readyState !== WebSocket.OPEN) return;
-      try {
-        state.sidecarSocket.send(JSON.stringify(extra ? { type, ...extra } : { type }));
-      } catch (_) {
+      if (type === "stop" && speechRuntime?.speechStop) {
+        speechRuntime.speechStop().catch(() => {});
       }
     }
 
     function sendSidecarAudio(floatChunk) {
-      if (!state.sidecarSocket || state.sidecarSocket.readyState !== WebSocket.OPEN) return;
+      if (!state.sidecarConnected || !speechRuntime?.speechSendAudio) return;
       try {
         const mono16k = resampleLinear(floatChunk, state.sourceRate || CFG.inputTargetRate, CFG.inputTargetRate);
         const pcm16 = floatToPcm16(mono16k);
-        state.sidecarSocket.send(pcm16.buffer);
+        speechRuntime.speechSendAudio(new Uint8Array(pcm16.buffer));
       } catch (_) {
       }
     }
 
     function handleSidecarMessage(raw) {
       try {
-        const msg = JSON.parse(raw);
+        const msg = typeof raw === "string" ? JSON.parse(raw) : raw;
         if (!msg || typeof msg !== "object") return;
 
+        if (msg.type === "metrics") {
+          const audioMs = Number(msg.audioMs) || 0;
+          const decodeMs = Number(msg.decodeMs) || 0;
+          if (audioMs > 0) log(`Transcribed ${audioMs} ms audio in ${decodeMs} ms (Parakeet)`);
+          return;
+        }
         if (msg.type === "partial" && msg.text) {
           const cleaned = normalizeChapterVerseConnectors(sanitizeTranscript(msg.text || ""));
           if (!cleaned) return;
@@ -626,18 +633,18 @@
           return;
         }
         if (msg.type === "status" && msg.message) {
-          log(`Sidecar: ${msg.message}`);
+          log(`Speech: ${msg.message}`);
           const lower = String(msg.message).toLowerCase();
-          if (lower.includes("sidecar-connected")) {
-            setPill(statusServer, "Server: connected", "ok");
-          } else if (lower.includes("loading")) {
-            setPill(statusModel, "Transcriber: loading Vosk", "warn");
-          } else if (lower.includes("model-ready")) {
-            setPill(statusModel, "Transcriber: Vosk sidecar", "ok");
+          if (lower.includes("loading")) {
+            setPill(statusModel, "Transcriber: loading Parakeet", "warn");
+          } else if (lower.includes("model-ready") || lower.includes("parakeet-listening")) {
+            setPill(statusModel, "Transcriber: Parakeet", "ok");
+          } else if (lower.includes("engine-exited") || lower.includes("engine-recycled")) {
+            state.sidecarConnected = false;
+            setPill(statusServer, "Server: restarting", "warn");
+            if (state.listening) setPill(statusRec, "Recognition: reconnecting", "warn");
           } else if (lower.startsWith("warn:")) {
             setPill(statusModel, "Transcriber: running (warnings)", "warn");
-          } else if (lower.includes("infer-empty")) {
-            setPill(statusModel, "Transcriber: listening (no text yet)", "warn");
           } else if (lower.startsWith("error:")) {
             if (lower.includes("model-load-failed") || lower.includes("model-error")) {
               setPill(statusModel, "Transcriber: error", "err");
@@ -651,92 +658,44 @@
     }
 
     async function connectSidecar(options = {}) {
-      if (state.sidecarSocket && state.sidecarSocket.readyState === WebSocket.OPEN) return;
+      if (state.sidecarConnected) return;
+      if (!speechRuntime?.speechStart) throw new Error("Desktop speech runtime bridge unavailable");
 
-      const maxAttempts = Number(options.maxAttempts || 8);
-      const attemptDelayMs = Number(options.attemptDelayMs || 1500);
-      const timeoutMs = Number(options.timeoutMs || 12000);
+      const maxAttempts = Math.max(1, Number(options.maxAttempts || 1));
+      const attemptDelayMs = Number(options.attemptDelayMs || 800);
       const quiet = !!options.quiet;
       let lastError = null;
 
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         try {
-          await new Promise((resolve, reject) => {
-            const ws = new WebSocket(SIDECAR_WS_URL);
-            let settled = false;
-            const timeout = setTimeout(() => {
-              if (settled) return;
-              settled = true;
-              try { ws.close(); } catch (_) {}
-              reject(new Error("Timed out connecting to sidecar"));
-            }, timeoutMs);
-
-            ws.onopen = () => {
-              if (settled) return;
-              settled = true;
-              clearTimeout(timeout);
-              state.sidecarSocket = ws;
-              state.sidecarConnected = true;
-              state.sidecarExpectedClose = false;
-              setPill(statusServer, "Server: connected", "ok");
-              setPill(statusModel, "Transcriber: Vosk sidecar", "ok");
-              setPill(statusLatency, "Latency: sidecar", "ok");
-              if (!quiet) log(`Connected to sidecar: ${SIDECAR_WS_URL}`);
-              resolve();
-            };
-
-            ws.onerror = (event) => {
-              if (settled) return;
-              settled = true;
-              clearTimeout(timeout);
-              const detail = event?.type ? ` (${event.type})` : "";
-              reject(new Error(`Sidecar websocket error${detail}`));
-            };
-
-            ws.onmessage = (event) => {
-              handleSidecarMessage(event.data);
-            };
-
-            ws.onclose = () => {
-              if (state.sidecarSocket === ws) state.sidecarSocket = null;
-              state.sidecarConnected = false;
-              if (state.sidecarExpectedClose) {
-                state.sidecarExpectedClose = false;
-                setPill(statusServer, "Server: reconnecting", "warn");
-                return;
-              }
-              setPill(statusServer, "Server: disconnected", "err");
-              if (state.listening) {
-                setPill(statusRec, "Recognition: sidecar disconnected", "err");
-                log("Sidecar disconnected during active session.", "error");
-              }
-            };
-          });
-
+          const result = await speechRuntime.speechStart();
+          if (!result || !result.ok) {
+            throw new Error((result && result.error) || "Speech engine is starting");
+          }
+          state.sidecarConnected = true;
+          state.sidecarExpectedClose = false;
+          setPill(statusServer, "Server: local", "ok");
+          setPill(statusModel, "Transcriber: Parakeet", "ok");
+          setPill(statusLatency, "Latency: local", "ok");
+          if (!quiet) log("Connected to local Parakeet engine.");
           return;
         } catch (err) {
           lastError = err;
-          if (!quiet) log(`Sidecar connect attempt ${attempt}/${maxAttempts} failed: ${errorText(err)}`, "warn");
+          if (!quiet) log(`Speech engine connect attempt ${attempt}/${maxAttempts} failed: ${errorText(err)}`, "warn");
           if (attempt < maxAttempts) {
             await new Promise(r => setTimeout(r, attemptDelayMs));
           }
         }
       }
 
-      throw lastError || new Error("Unable to connect to sidecar");
+      throw lastError || new Error("Speech engine is not ready");
     }
 
     function disconnectSidecar() {
-      if (!state.sidecarSocket) return;
-      state.sidecarExpectedClose = true;
-      try {
-        state.sidecarSocket.close();
-      } catch (_) {
-      }
       state.sidecarConnected = false;
+      state.sidecarExpectedClose = false;
       setPill(statusServer, "Server: disconnected", "warn");
     }
-
     function formatDataSize(bytes) {
       const safe = Math.max(0, Number(bytes) || 0);
       const kb = 1024;
@@ -753,7 +712,7 @@
       if (!status || typeof status !== "object") return;
       const statusText = String(status.statusMessage || "").toLowerCase();
       const hasPortSignal = typeof status.portOpen === "boolean";
-      const modelSize = String(status.modelSize || state.selectedModelSize || "small").toLowerCase();
+      const modelSize = String(status.modelSize || state.selectedModelSize || "parakeet").toLowerCase();
       const modelDownloadDir = String(status.modelDownloadDir || "").trim();
       state.selectedModelSize = modelSize;
       if (modelDownloadDir) {
@@ -796,9 +755,9 @@
         }
         if (modelDownloadLabel) {
           if (hasTotalBytes) {
-            modelDownloadLabel.textContent = `${byteDerivedProgress}% • ${formatDataSize(currentDownloadBytes)} / ${formatDataSize(totalBytes)}`;
+            modelDownloadLabel.textContent = `${byteDerivedProgress}% â€¢ ${formatDataSize(currentDownloadBytes)} / ${formatDataSize(totalBytes)}`;
           } else if (hasBytes) {
-            modelDownloadLabel.textContent = `${byteDerivedProgress}% • ${formatDataSize(currentDownloadBytes)}`;
+            modelDownloadLabel.textContent = `${byteDerivedProgress}% â€¢ ${formatDataSize(currentDownloadBytes)}`;
           } else if (hasProgress) {
             modelDownloadLabel.textContent = `${byteDerivedProgress}%`;
           } else {
@@ -817,13 +776,18 @@
         if (modelDownloadLabel) modelDownloadLabel.textContent = "0%";
       }
 
+      if (state.sidecarConnected && status.portOpen === false) {
+        state.sidecarConnected = false;
+        if (state.listening) setPill(statusRec, "Recognition: reconnecting", "warn");
+      }
+
       if (status.portOpen === true) {
-        setPill(statusServer, "Server: online", "ok");
+        setPill(statusServer, "Server: local", "ok");
       } else if (status.restarting) {
         setPill(statusServer, "Server: restarting", "warn");
       } else if (!hasPortSignal && state.sidecarConnected) {
-        setPill(statusServer, "Server: connected", "ok");
-      } else if (status.processRunning || statusText.includes("loading") || statusText.includes("starting")) {
+        setPill(statusServer, "Server: local", "ok");
+      } else if (status.processRunning || statusText.includes("loading") || statusText.includes("starting") || statusText.includes("downloading")) {
         setPill(statusServer, "Server: starting", "warn");
       } else {
         setPill(statusServer, "Server: offline", "err");
@@ -831,19 +795,19 @@
 
       const modelReady = !!status.modelReady;
       if (modelReady || statusText.includes("model-ready")) {
-        setPill(statusModel, `Transcriber: Vosk ${modelSize}`, "ok");
+        setPill(statusModel, "Transcriber: Parakeet", "ok");
       } else if (status.restarting || statusText.includes("restarting")) {
         setPill(statusModel, "Transcriber: restarting", "warn");
       } else if (statusText.includes("downloading")) {
         if (hasTotalBytes || hasProgress) {
-          setPill(statusModel, `Transcriber: downloading ${modelSize} ${byteDerivedProgress}%`, "warn");
+          setPill(statusModel, `Transcriber: downloading Parakeet ${byteDerivedProgress}%`, "warn");
         } else if (currentDownloadBytes > 0) {
-          setPill(statusModel, `Transcriber: downloading ${modelSize} ${formatDataSize(currentDownloadBytes)}`, "warn");
+          setPill(statusModel, `Transcriber: downloading Parakeet ${formatDataSize(currentDownloadBytes)}`, "warn");
         } else {
-          setPill(statusModel, `Transcriber: downloading ${modelSize}`, "warn");
+          setPill(statusModel, "Transcriber: downloading Parakeet", "warn");
         }
-      } else if (statusText.includes("loading")) {
-        setPill(statusModel, `Transcriber: loading Vosk ${modelSize}`, "warn");
+      } else if (statusText.includes("loading") || statusText.includes("checking-speech-model")) {
+        setPill(statusModel, "Transcriber: loading Parakeet", "warn");
       } else if (statusText.includes("model-error") || statusText.includes("model-load-failed")) {
         setPill(statusModel, "Transcriber: error", "err");
       } else if (status.portOpen === true || state.sidecarConnected) {
@@ -945,11 +909,11 @@
         return;
       }
       if (state.listening) {
-        log("Stop listening before changing model size.", "warn");
+        log("Stop listening before changing the model.", "warn");
         return;
       }
 
-      const selected = String(modelSizeSelect?.value || "small").toLowerCase();
+      const selected = String(modelSizeSelect?.value || "parakeet").toLowerCase();
       btnApplyModel.disabled = true;
       try {
         const res = await window.desktopRuntime.setSidecarModelSize(selected);
@@ -961,7 +925,7 @@
         state.selectedModelSizePending = state.selectedModelSize;
         state.modelSizeDirty = false;
         if (modelSizeSelect) modelSizeSelect.value = state.selectedModelSize;
-        log(`Model size set to '${state.selectedModelSize}'. Restarting sidecar...`);
+        log(`Speech model set to '${state.selectedModelSize}'.`);
         await restartModelServer();
       } catch (err) {
         log(`Apply model failed: ${errorText(err)}`, "error");
@@ -1009,7 +973,7 @@
 
     function normalizeChapterVerseConnectors(text) {
       return String(text || "")
-        .replace(/\b(\d{1,3})\s*[-–—]\s*(\d{1,3})\b/g, "$1:$2")
+        .replace(/\b(\d{1,3})\s*[-â€“â€”]\s*(\d{1,3})\b/g, "$1:$2")
         .replace(/\b(\d{1,3})\s+(?:and|in)\s+(\d{1,3})\b/gi, "$1:$2");
     }
 
@@ -1457,12 +1421,9 @@
         state.liveRms = state.liveRms * 0.84 + rms * 0.16;
         if (rms >= CFG.speechThreshold) state.lastSpeechAt = Date.now();
 
-        // Gate audio sent to Vosk: only send during active speech + hold window.
-        // Sending silence/noise causes Vosk to hallucinate short words (e.g. book
-        // abbreviations like Hag/Heb/Hab) from the biased grammar word list.
-        const inSpeechWindow = state.liveRms >= CFG.speechFloorForDecode ||
-                               (Date.now() - state.lastSpeechAt) < CFG.speechHoldMs;
-        if (inSpeechWindow) sendSidecarAudio(chunk);
+        // Send all audio while listening: Silero VAD needs the trailing silence
+        // to endpoint speech segments and finalize utterances accurately.
+        sendSidecarAudio(chunk);
       };
     }
 
@@ -1568,9 +1529,8 @@
         state.browserNoSpeechWhileMeterCount = 0;
         await connectSidecar();
         state.useBrowserSpeech = false;
-        sendSidecarControl("start", {});
-        setPill(statusLatency, "Latency: sidecar", "ok");
-        log("Backend mode: Vosk sidecar only.", "warn");
+        setPill(statusLatency, "Latency: local", "ok");
+        log("Backend mode: local Parakeet with Silero VAD.");
         startAudioWatchdog();
         animateMeter();
 
@@ -1582,21 +1542,29 @@
 
         log(`Listening started at ${state.sourceRate} Hz source rate.`);
       } catch (e) {
+        state.listening = false;
+        try { teardownAudioGraph(); } catch (_) {}
+        disconnectSidecar();
         log(`Start failed: ${errorText(e)}`, "error");
         setPill(statusMic, "Mic: error", "err");
         setPill(statusRec, "Recognition: stopped", "warn");
+        btnStart.disabled = false;
+        btnStop.disabled = true;
+        btnRefreshDevices.disabled = false;
+        drawMeter(0);
+        drawWaveform(null);
       } finally {
         btnStart.disabled = state.listening;
       }
     }
 
-    function teardownAudioGraph() {
+    function teardownAudioGraph(disconnectSpeech = true) {
       if (state.inferTimer) clearInterval(state.inferTimer);
       state.inferTimer = 0;
 
       stopBrowserRecognition();
       state.useBrowserSpeech = false;
-      disconnectSidecar();
+      if (disconnectSpeech) disconnectSidecar();
 
       if (state.audioWatchdogTimer) clearInterval(state.audioWatchdogTimer);
       state.audioWatchdogTimer = 0;
@@ -1630,7 +1598,8 @@
       state.stream = null;
     }
 
-    function stopListening(reason = "Listening stopped.") {
+    async function stopListening(reason = "Listening stopped.") {
+      if (typeof reason !== "string") reason = "Listening stopped.";
       if (!state.listening && !state.stream && !state.audioCtx) {
         setPill(statusMic, "Mic: idle", "warn");
         setPill(statusRec, "Recognition: stopped", "warn");
@@ -1640,13 +1609,29 @@
         return;
       }
 
-      sendSidecarControl("stop");
       state.listening = false;
-      teardownAudioGraph();
+      teardownAudioGraph(false);
+      setPill(statusMic, "Mic: idle", "warn");
+      setPill(statusRec, "Recognition: finishing", "warn");
+      btnStart.disabled = true;
+      btnStop.disabled = true;
+      btnRefreshDevices.disabled = true;
+
+      // Let the engine flush the final speech segment before tearing down the
+      // session so the last phrase is not lost.
+      if (speechRuntime?.speechStop) {
+        try {
+          await Promise.race([
+            speechRuntime.speechStop(),
+            new Promise((resolve) => setTimeout(resolve, 8000)),
+          ]);
+        } catch (_) {
+        }
+      }
+      disconnectSidecar();
       maybeFinalizeInterim();
       renderTextAndSuggestions();
 
-      setPill(statusMic, "Mic: idle", "warn");
       setPill(statusRec, "Recognition: stopped", "warn");
       btnStart.disabled = false;
       btnStop.disabled = true;
@@ -1658,12 +1643,13 @@
       emitDesktopSuggestions([], { clear: true, force: true });
     }
 
+
     const BOOKS = [
       { key:"genesis", aliases:["genesis", "gen"] },
-      { key:"exodus", aliases:["exodus", "exo"] },
-      { key:"leviticus", aliases:["leviticus", "lev", "vegas"] },
+      { key:"exodus", aliases:["exodus", "exo", "exod"] },
+      { key:"leviticus", aliases:["leviticus", "lev"] },
       { key:"numbers", aliases:["numbers", "num"] },
-      { key:"deuteronomy", aliases:["deuteronomy", "deut", "deu", "dude around me", "did around me", "do around me", "dead around me", "do it around me", "later on me", "later on my", "later on may"] },
+      { key:"deuteronomy", aliases:["deuteronomy", "deut", "deu"] },
       { key:"joshua", aliases:["joshua", "josh"] },
       { key:"judges", aliases:["judges", "judg"] },
       { key:"ruth", aliases:["ruth"] },
@@ -1675,16 +1661,16 @@
       { key:"2chronicles", aliases:["2 chronicles", "second chronicles", "two chronicles"] },
       { key:"ezra", aliases:["ezra"] },
       { key:"nehemiah", aliases:["nehemiah", "neh"] },
-      { key:"esther", aliases:["esther", "est"] },
+      { key:"esther", aliases:["esther", "esth"] },
       { key:"job", aliases:["job"] },
       { key:"psalms", aliases:["psalms", "psalm", "ps"] },
       { key:"proverbs", aliases:["proverbs", "prov"] },
-      { key:"ecclesiastes", aliases:["ecclesiastes", "eccl", "eccles", "ecclesiasties"] },
+      { key:"ecclesiastes", aliases:["ecclesiastes", "eccl"] },
       { key:"songofsolomon", aliases:["song of solomon", "song of songs", "songs", "song", "sos"] },
       { key:"isaiah", aliases:["isaiah", "isa"] },
       { key:"jeremiah", aliases:["jeremiah", "jer"] },
-      { key:"lamentations", aliases:["lamentations", "lam", "limitations"] },
-      { key:"ezekiel", aliases:["ezekiel", "ezek", "eze"] },
+      { key:"lamentations", aliases:["lamentations", "lam"] },
+      { key:"ezekiel", aliases:["ezekiel", "ezek"] },
       { key:"daniel", aliases:["daniel", "dan"] },
       { key:"hosea", aliases:["hosea", "hos"] },
       { key:"joel", aliases:["joel"] },
@@ -1694,10 +1680,10 @@
       { key:"micah", aliases:["micah", "mic"] },
       { key:"nahum", aliases:["nahum", "nah"] },
       { key:"habakkuk", aliases:["habakkuk", "hab"] },
-      { key:"zephaniah", aliases:["zephaniah", "zeph", "zep"] },
+      { key:"zephaniah", aliases:["zephaniah", "zeph"] },
       { key:"haggai", aliases:["haggai", "hag"] },
-      { key:"zechariah", aliases:["zechariah", "zech", "zec", "zachariah"] },
-      { key:"malachi", aliases:["malachi", "mal", "maliki", "malaka", "malka", "malik", "malika", "molokai", "malaga", "maga", "melissa"] },
+      { key:"zechariah", aliases:["zechariah", "zech"] },
+      { key:"malachi", aliases:["malachi", "mal"] },
       { key:"matthew", aliases:["matthew", "matt", "mt"] },
       { key:"mark", aliases:["mark", "mk"] },
       { key:"luke", aliases:["luke", "lk"] },
@@ -1707,15 +1693,15 @@
       { key:"1corinthians", aliases:["1 corinthians", "first corinthians", "one corinthians"] },
       { key:"2corinthians", aliases:["2 corinthians", "second corinthians", "two corinthians"] },
       { key:"galatians", aliases:["galatians", "gal"] },
-      { key:"ephesians", aliases:["ephesians", "eph", "if asians", "if agents", "if egypt s", "visions", "if asian"] },
+      { key:"ephesians", aliases:["ephesians", "eph"] },
       { key:"philippians", aliases:["philippians", "phil"] },
-      { key:"colossians", aliases:["colossians", "col", "collisions", "galoshes", "cautions", "collages", "collections"] },
-      { key:"1thessalonians", aliases:["1 thessalonians", "first thessalonians", "one thessalonians", "first this alliance", "first this alone", "first this alone eons", "first there s a lonely", "first does loans", "first this loans", "bars this alliance", "bars this alone", "burst this alliance"] },
-      { key:"2thessalonians", aliases:["2 thessalonians", "second thessalonians", "two thessalonians", "second this alliance", "second this alone", "second this alone eons", "second there s a lonely", "second does loans", "second this loans"] },
+      { key:"colossians", aliases:["colossians", "col"] },
+      { key:"1thessalonians", aliases:["1 thessalonians", "first thessalonians", "one thessalonians"] },
+      { key:"2thessalonians", aliases:["2 thessalonians", "second thessalonians", "two thessalonians"] },
       { key:"1timothy", aliases:["1 timothy", "first timothy", "one timothy"] },
       { key:"2timothy", aliases:["2 timothy", "second timothy", "two timothy"] },
-      { key:"titus", aliases:["titus", "tatis"] },
-      { key:"philemon", aliases:["philemon", "filemon", "philimon", "filament", "film on", "film and"] },
+      { key:"titus", aliases:["titus"] },
+      { key:"philemon", aliases:["philemon", "phlm"] },
       { key:"hebrews", aliases:["hebrews", "heb"] },
       { key:"james", aliases:["james", "jas"] },
       { key:"1peter", aliases:["1 peter", "first peter", "one peter"] },
@@ -1724,19 +1710,16 @@
       { key:"2john", aliases:["2 john", "second john", "two john"] },
       { key:"3john", aliases:["3 john", "third john", "three john"] },
       { key:"jude", aliases:["jude"] },
-      { key:"revelation", aliases:["revelation", "rev", "revelations"] }
+      { key:"revelation", aliases:["revelation", "rev"] }
     ];
-
     const ALIAS_FLAT = BOOKS.flatMap(b => b.aliases.map(a => ({ key: b.key, alias: a }))).sort((a, b) => b.alias.length - a.alias.length);
 
-    // Aliases that are common English words or names — only generate suggestions when a number
+    // Aliases that are common English words or names â€” only generate suggestions when a number
     // is detected directly after the alias in the speech stream, not just anywhere in the window.
     const CONTEXT_REQUIRED_ALIASES = new Set([
       'mark', 'job', 'acts', 'john', 'james', 'numbers', 'ruth', 'luke',
-      'joel', 'amos', 'jude', 'titus', 'tatis', 'songs', 'romans', 'rev',
-      // Phonetic aliases that are real English words — only fire when a number follows.
-      'limitations', 'collisions', 'filament', 'visions', 'maga', 'melissa',
-      'cautions', 'collages', 'collections'
+      'joel', 'amos', 'jude', 'titus', 'songs', 'song', 'romans', 'rev',
+      'est', 'mic', 'nah', 'hag', 'mal', 'dan', 'jon', 'gal', 'col', 'phil'
     ]);
 
     // Book names from the currently loaded Bible (populated at runtime via IPC).
@@ -1759,10 +1742,10 @@
     const NUM_HOMOPHONES = new Map([
       ["won", 1], ["wun", 1],
       ["too", 2], ["tu", 2],
-      // "to" and "for" removed — they appear in almost every sentence and cause constant false positives
+      // "to" and "for" removed â€” they appear in almost every sentence and cause constant false positives
       ["tree", 3],
       ["fur", 4],
-      // "a", "eh", "ay" removed — single-letter "a" matches every sentence
+      // "a", "eh", "ay" removed â€” single-letter "a" matches every sentence
       ["ate", 8], ["ait", 8],
       ["oh", 0],
       ["nein", 9]
@@ -1937,7 +1920,7 @@
     function bookDisplay(key) {
       const b = BOOKS.find(x => x.key === key);
       if (!b) {
-        // Dynamic book: key is the actual book name — capitalise each word for display.
+        // Dynamic book: key is the actual book name â€” capitalise each word for display.
         return key ? key.replace(/\b\w/g, c => c.toUpperCase()) : key;
       }
       return b.aliases[0].replace(/\b\w/g, c => c.toUpperCase());
@@ -1945,11 +1928,10 @@
 
     function findBookCandidates(text) {
       const t = normalize(text);
-      // Normalize common Vosk b/f substitution for ordinal prefixes so numbered book aliases
-      // match correctly ("burst corinthians" → "first corinthians", etc.). Both spellings are
-      // 5 characters so text positions stay accurate.
-      const matchText = t.replace(/\bburst\b/g, "first").replace(/\bbars\b/g, "first");
-      const found = [];
+      // Parakeet transcribes these phrases accurately, so do not rewrite ordinary
+      // words into book names. Fuzzy matching in the tail still handles close
+      // pronunciations without corrupting the raw transcript.
+      const matchText = t;      const found = [];
 
       // Check dynamic book names (from the currently loaded Bible) first.
       // For non-English Bibles this is how we detect the actual translated book names.
@@ -2186,7 +2168,7 @@
         }
 
         const aliasHint = extractAliasNumberHint(text, b);
-        // For ambiguous aliases, require a number to appear directly after the alias — not just
+        // For ambiguous aliases, require a number to appear directly after the alias â€” not just
         // anywhere in the rolling window. This prevents e.g. "tell john a story" from triggering.
         if (b.requiresNumbers && !aliasHint) continue;
         const numsForBook = aliasHint ? [aliasHint] : tailNums;
@@ -2379,7 +2361,7 @@
         return b.score - a.score;
       });
 
-      // Minimum confidence threshold — filters out context-only and fuzzy-only suggestions.
+      // Minimum confidence threshold â€” filters out context-only and fuzzy-only suggestions.
       // Scoring reference: exact-book-only = 42, fuzzy-book-only ~34, context-only = 17, book+chapter = 60.
       // 40 allows exact book-only matches through so the detected book shows as it's being spoken,
       // before a chapter number is heard. Ambiguous aliases (john, mark, acts, etc.) are still gated
@@ -2419,7 +2401,7 @@
 
         const why = document.createElement("div");
         why.className = "sugWhy";
-        why.textContent = s.reasons.join(" • ");
+        why.textContent = s.reasons.join(" â€¢ ");
 
         const score = document.createElement("div");
         score.className = "sugScore";
@@ -2429,7 +2411,7 @@
         btn.textContent = "Pin";
         btn.onclick = () => {
           state.pinnedRef = s.ref;
-          pinnedEl.textContent = `${s.ref} — ${s.reasons.join("; ")}`;
+          pinnedEl.textContent = `${s.ref} â€” ${s.reasons.join("; ")}`;
         };
 
         main.appendChild(ref);
@@ -2626,21 +2608,26 @@
           updateRuntimeStatusPills(status);
         });
       }
+      if (window.desktopRuntime?.onSpeechEvent) {
+        state.disposeSpeechEventListener = window.desktopRuntime.onSpeechEvent((payload) => {
+          handleSidecarMessage(payload);
+        });
+      }
 
       await pollSidecarStatus();
       startServerMonitor();
       await maybeReconnectSidecar();
-      log("Ready. Vosk sidecar is monitored automatically. Press Start to transcribe.");
+      log("Ready. Local Parakeet speech engine is monitored automatically. Press Start to transcribe.");
     }
 
     btnRefreshDevices.addEventListener("click", refreshDevices);
     btnStart.addEventListener("click", startListening);
-    btnStop.addEventListener("click", stopListening);
+    btnStop.addEventListener("click", () => { void stopListening("Stopped."); });
     btnRestartServer.addEventListener("click", restartModelServer);
     btnApplyModel.addEventListener("click", applySelectedModelSize);
     btnOpenModelFolder.addEventListener("click", openModelDownloadFolder);
     modelSizeSelect.addEventListener("change", () => {
-      const selected = String(modelSizeSelect?.value || "small").toLowerCase();
+      const selected = String(modelSizeSelect?.value || "parakeet").toLowerCase();
       state.selectedModelSizePending = selected;
       state.modelSizeDirty = selected !== state.selectedModelSize;
     });
@@ -2667,11 +2654,15 @@
         state.disposeRuntimeStatusListener();
         state.disposeRuntimeStatusListener = null;
       }
+      if (typeof state.disposeSpeechEventListener === "function") {
+        state.disposeSpeechEventListener();
+        state.disposeSpeechEventListener = null;
+      }
     });
 
     btnStop.disabled = true;
 
-    // Report collection — invoked by main process via startSaveReport()
+    // Report collection â€” invoked by main process via startSaveReport()
     if (window.desktopRuntime && typeof window.desktopRuntime.onPrepareReport === 'function') {
       window.desktopRuntime.onPrepareReport(() => {
         try {
@@ -2694,9 +2685,15 @@
     init().then(() => {
       if (autoStartMode) {
         setTimeout(() => {
-          startListening().catch((err) => {
-            log(`Auto-start failed: ${errorText(err, 'auto-start error')}`, "error");
-          });
+          if (state.listening) return;
+          const status = window.desktopRuntime?.getCachedSidecarStatus?.();
+          if (status && status.modelReady && status.portOpen) {
+            startListening().catch((err) => {
+              log(`Auto-start failed: ${errorText(err, 'auto-start error')}`, "error");
+            });
+          } else {
+            log("Waiting for the local Parakeet engine to become ready...");
+          }
         }, 350);
       }
     }).catch((err) => {

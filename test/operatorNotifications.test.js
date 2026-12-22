@@ -248,3 +248,42 @@ test('many messages do not restart existing cards, with mixed severity and new r
   expect(center.getMessages().find(x => x.id === 'message-29').read).toBe(false);
   center.destroy();
 });
+
+test('inline progress appears in the pill and updates the existing card in place', () => {
+  const center = createOperatorNotifications({ doc: document, storage: localStorage });
+  center.add({ id: 'speech-model-download', revision: 'downloading:20', title: 'Downloading speech model',
+    body: '20% done', severity: 'info', progress: 20, inlineLabel: 'Downloading speech model · 20%' });
+  const pill = center.root.querySelector('#liturgia-notification-button');
+  const label = pill.querySelector('.lnt-pill-label');
+  expect(label.textContent).toBe('Downloading speech model · 20%');
+  expect(pill.classList.contains('has-inline-activity')).toBe(true);
+  expect(pill.style.getPropertyValue('--lnt-progress')).toBe('20%');
+  expect(pill.querySelector('.lnt-pill-count').hidden).toBe(true);
+  expect(pill.getAttribute('aria-label')).toContain('Downloading speech model · 20%, 20 percent');
+
+  center.show();
+  const entry = document.querySelector('[data-notification-id="speech-model-download"]');
+  expect(entry.querySelector('.lnt-progress').getAttribute('aria-valuenow')).toBe('20');
+  center.add({ id: 'speech-model-download', revision: 'downloading:55', title: 'Downloading speech model',
+    body: '55% done', severity: 'info', progress: 55, inlineLabel: 'Downloading speech model · 55%' }, { quiet: true });
+  const updated = document.querySelector('[data-notification-id="speech-model-download"]');
+  expect(updated).toBe(entry);
+  expect(updated.querySelector('.lnt-body').textContent).toBe('55% done');
+  expect(updated.querySelector('.lnt-progress').getAttribute('aria-valuenow')).toBe('55');
+  expect(updated.querySelector('.lnt-progress').style.getPropertyValue('--progress')).toBe('55%');
+  expect(pill.querySelector('.lnt-pill-label').textContent).toBe('Downloading speech model · 55%');
+  expect(pill.style.getPropertyValue('--lnt-progress')).toBe('55%');
+
+  center.add({ id: 'speech-model-download', revision: 'loading', title: 'Loading speech model',
+    body: 'Loading', severity: 'info', progress: null, inlineLabel: 'Loading speech model' }, { quiet: true });
+  const loading = document.querySelector('[data-notification-id="speech-model-download"]');
+  expect(loading.classList.contains('liturgia-notification-entry')).toBe(true);
+  expect(loading.querySelector('.lnt-progress').classList.contains('is-indeterminate')).toBe(true);
+  expect(pill.classList.contains('is-indeterminate')).toBe(true);
+
+  center.resolve('speech-model-download');
+  expect(pill.classList.contains('has-inline-activity')).toBe(false);
+  center.root.querySelector('.lnt-close').click();
+  expect(pill.hidden).toBe(true);
+  center.destroy();
+});

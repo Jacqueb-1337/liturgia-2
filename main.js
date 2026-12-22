@@ -311,7 +311,7 @@ let speechSidecarWatchdog = null;
 let latestSidecarStatus = null;
 let latestAiSuggestions = null;
 let currentDynamicBibleBooks = null;
-let cachedAiSettings = { modelSize: 'small' };
+let cachedAiSettings = { modelSize: 'parakeet' };
 
 
 // --- EasyWorship Import Helpers ---
@@ -799,12 +799,12 @@ function loadAiSettingsFromDisk() {
     const parsed = JSON.parse(raw);
     const ai = (parsed && typeof parsed === 'object') ? (parsed.ai || {}) : {};
     return {
-      modelSize: ai.modelSize || 'small',
+      modelSize: 'parakeet',
       enabled: typeof ai.enabled === 'boolean' ? ai.enabled : true,
       micDeviceId: ai.micDeviceId || 'default'
     };
   } catch (e) {
-    return { modelSize: 'small', enabled: true, micDeviceId: 'default' };
+    return { modelSize: 'parakeet', enabled: true, micDeviceId: 'default' };
   }
 }
 
@@ -826,6 +826,12 @@ function getCurrentSidecarStatus() {
 function bindSidecarStatusEmitter(manager) {
   if (!manager || manager.__liturgiaStatusBound) return;
   manager.__liturgiaStatusBound = true;
+  if (!manager.__liturgiaSpeechEventBound) {
+    manager.__liturgiaSpeechEventBound = true;
+    manager.on('speech-event', (payload) => {
+      broadcastToAllWindows('speech:event', payload);
+    });
+  }
   manager.on('status', (status) => {
     const decorated = decorateSidecarStatus(status);
     latestSidecarStatus = decorated;
@@ -1435,6 +1441,35 @@ async function persistAiSettings(patch = {}) {
   await applySettingsPatch({ ai: { ...cachedAiSettings } });
   return cachedAiSettings;
 }
+
+ipcMain.handle('speech:start', async () => {
+  if (!speechSidecarManager) return { ok: false, error: 'Speech engine unavailable' };
+  if (!aiEnabled) return { ok: false, error: 'Speech recognition is disabled' };
+  const status = getCurrentSidecarStatus();
+  if (!status.portOpen || !status.modelReady) {
+    speechSidecarManager.ensureRunning().catch((err) => {
+      console.warn('[speech-engine] ensure failed:', err && err.message ? err.message : err);
+    });
+    return { ok: false, pending: true, error: 'Speech engine is still preparing' };
+  }
+  const ok = speechSidecarManager.startSession();
+  return ok ? { ok: true } : { ok: false, error: 'Speech engine is not ready' };
+});
+
+ipcMain.on('speech:audio', (_event, pcm) => {
+  if (!aiEnabled || !speechSidecarManager) return;
+  speechSidecarManager.sendAudio(pcm);
+});
+
+ipcMain.handle('speech:stop', async () => {
+  if (!speechSidecarManager) return { ok: true };
+  try {
+    const flushed = await speechSidecarManager.stopSession();
+    return { ok: true, flushed };
+  } catch (err) {
+    return { ok: false, error: String(err && err.message ? err.message : err) };
+  }
+});
 
 ipcMain.handle('sidecar:get-status', async () => {
   return getCurrentSidecarStatus();
@@ -3545,37 +3580,10 @@ ipcMain.handle('get-pending-update', async () => {
   return pendingUpdate || lastUpdateCheck || { ok:false };
 });
 
-// Check if Python and AI dependencies are available
+// The speech engine is native (sherpa-onnx-node in an Electron utility process);
+// Python is no longer required.
 ipcMain.handle('check-python-available', async () => {
-  try {
-    // If sidecar is running, Python is definitely available
-    if (speechSidecarManager && speechSidecarManager.getStatus && speechSidecarManager.getStatus().processRunning && speechSidecarManager.getStatus().modelReady) {
-      console.log('[check-python-available] Sidecar is running, Python is available');
-      return { available: true, pythonFound: true };
-    }
-    
-    // Otherwise, run a quick Python version check
-    const { exec } = require('child_process');
-    const { promisify } = require('util');
-    const execAsync = promisify(exec);
-    
-    const isWindows = process.platform === 'win32';
-    const candidates = ['python', 'python3'];
-    if (isWindows) candidates.push('py');
-    
-    for (const cmd of candidates) {
-      try {
-        const { stdout } = await execAsync(`"${cmd}" --version`, { timeout: 1000, encoding: 'utf8' });
-        console.log(`[check-python-available] Found ${cmd}: ${stdout.trim()}`);
-        return { available: true, pythonFound: true, pythonVersion: stdout.trim() };
-      } catch {}
-    }
-    
-    return { available: false, pythonFound: false };
-  } catch (e) {
-    console.error('[check-python-available] error:', e);
-    return { available: false, pythonFound: false, error: String(e) };
-  }
+  return { available: true, pythonFound: false, nativeEngine: true, message: 'Python is not required for the local Parakeet speech engine.' };
 });
 
 // In-memory map of active downloads
